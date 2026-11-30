@@ -1,7 +1,7 @@
 services:
   postgres:
     container_name: n8n-postgres
-    image: postgres:18
+    image: postgres:19
     restart: always
     environment:
       - POSTGRES_USER=${N8N_POSTGRES_USER}
