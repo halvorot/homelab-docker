@@ -43,7 +43,7 @@ services:
       - ninerouter-egress
   
   9router-searxng:
-    image: ghcr.io/searxng/searxng:2026.11.30-ac80ddb03
+    image: ghcr.io/searxng/searxng:2026.12.3-e4b326b57
     container_name: 9router-searxng
     restart: unless-stopped
     environment:
