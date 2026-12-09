@@ -6,9 +6,9 @@ it is separate from model selection. No host ports or Docker socket are exposed.
 
 ## Configuration
 
-- Image: official `nousresearch/hermes-agent:v1.0.0`, pinned by multi-platform
-  digest. Docker Hub publishes the `v` prefix even though the Docker guide's
-  generic version example omits it.
+- Image: official `nousresearch/hermes-agent:v1.0.0`, pinned by semantic version.
+  Docker Hub publishes the `v` prefix even though the Docker guide's generic
+  version example omits it.
 - `/srv/data/hermes` mounts at `/opt/data`: credentials, config, memory,
   sessions, skills, browser state, and logs. Keep it on native local storage.
 - `apps/hermes/managed/config.yaml` mounts read-only under `/etc/hermes`.
@@ -235,7 +235,7 @@ Back up the new `/srv/data/hermes` securely: it contains credentials. Use the
 repo's backup process; for a filesystem copy of SQLite data, stop Hermes first
 or use a SQLite-aware backup. Verify recovery before deleting the old backup.
 
-Update through an image-tag/digest PR and GitHub Actions. Do not use
+Update through an image-version PR and GitHub Actions. Do not use
 `hermes update` to modify the installed application inside this container.
 GitHub Actions restarts Hermes when managed config changes are merged. If you
 edit managed files directly during troubleshooting, restart Hermes explicitly.
