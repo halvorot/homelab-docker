@@ -1,6 +1,6 @@
 services:
   hermes:
-    image: nousresearch/hermes-agent:v2026.9.24
+    image: nousresearch/hermes-agent:v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
     container_name: hermes
     restart: unless-stopped
     command: gateway run
@@ -8,15 +8,10 @@ services:
     environment:
       HERMES_UID: ${HERMES_UID:-10000}
       HERMES_GID: ${HERMES_GID:-10000}
-      HERMES_DASHBOARD: "1"
-      HERMES_DASHBOARD_PUBLIC_URL: https://hermes.halvorteigen.no
-      HERMES_DASHBOARD_BASIC_AUTH_USERNAME: ${HERMES_DASHBOARD_BASIC_AUTH_USERNAME:?HERMES_DASHBOARD_BASIC_AUTH_USERNAME is required}
-      HERMES_DASHBOARD_BASIC_AUTH_PASSWORD: ${HERMES_DASHBOARD_BASIC_AUTH_PASSWORD:?HERMES_DASHBOARD_BASIC_AUTH_PASSWORD is required}
-      HERMES_DASHBOARD_BASIC_AUTH_SECRET: ${HERMES_DASHBOARD_BASIC_AUTH_SECRET:?HERMES_DASHBOARD_BASIC_AUTH_SECRET is required}
+      SEARXNG_URL: http://hermes-searxng:8080
     volumes:
       - /srv/data/hermes:/opt/data
-      - /srv/secrets/hermes/github-app.pem:/run/secrets/github-app.pem:ro
-      - /srv/secrets/hermes/github-app-reviewer.pem:/run/secrets/github-app-reviewer.pem:ro
+      - ./apps/hermes/managed:/etc/hermes:ro
     networks:
       - hermes-egress
       - hermes-backend
@@ -24,11 +19,11 @@ services:
       hermes-searxng:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9119/api/status"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9120/api/health"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 30s
+      start_period: 90s
     deploy:
       resources:
         limits:

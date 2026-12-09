@@ -38,7 +38,6 @@ deploy() {
 }
 
 if [ "${1:-}" = "config" ]; then
-  ensure_network
   shift
   run_core config "$@"
 else
