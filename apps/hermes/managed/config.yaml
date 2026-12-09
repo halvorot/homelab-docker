@@ -1,0 +1,26 @@
+# Upstream managed scope merges these leaves over /opt/data/config.yaml.
+webapp:
+  enabled: true
+  host: 0.0.0.0
+  port: 9120
+  public_url: https://hermes.halvorteigen.no
+
+dashboard:
+  oauth:
+    provider: nous
+
+terminal:
+  backend: local
+
+browser:
+  cloud_provider: local
+
+web:
+  backend: searxng
+  search_backend: searxng
+
+security:
+  redact_secrets: true
+
+tool_loop_guardrails:
+  non_interactive_hard_stop_enabled: true
