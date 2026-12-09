@@ -157,12 +157,13 @@ docker exec -it hermes hermes tools
 
 Enable the tools you intend to use. Terminal execution is pinned to `local`
 (inside Docker); web search is pinned to SearXNG at
-`http://hermes-searxng:8080`. Use the local browser option when enabling browser
-tools. Leave the Nous Tool Gateway disabled for this Codex/SearXNG setup.
+`http://hermes-searxng:8080`. Browser routing is pinned to local Chromium. Leave the Nous Tool Gateway
+disabled for this Codex/SearXNG setup.
 
 SearXNG provides search, not full-page extraction. Browser tools can inspect
-pages; a dedicated extract backend is optional and may require separate
-credentials. Do not select a paid extraction service unless wanted.
+pages. To enable `web_extract`, configure a separate `web.extract_backend`
+through Hermes; it may require credentials. Web routing otherwise stays on
+SearXNG. Do not select a paid extraction service unless wanted.
 
 ## 7. Connect Slack
 

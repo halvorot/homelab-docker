@@ -12,7 +12,11 @@ dashboard:
 terminal:
   backend: local
 
+browser:
+  cloud_provider: local
+
 web:
+  backend: searxng
   search_backend: searxng
 
 security:
