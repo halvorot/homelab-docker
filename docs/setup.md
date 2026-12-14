@@ -193,6 +193,8 @@ In GitHub repo:
 
 Future pushes to `main` deploy automatically.
 
+Before deploying Better Stack, add `BETTERSTACK_COLLECTOR_SECRET` to `PLATFORM_ENV` (and to the local `.env` for manual deployments). See [Better Stack collector](../apps/betterstack/README.md).
+
 ## 12. Restic Backups
 
 Set in `.env`:
