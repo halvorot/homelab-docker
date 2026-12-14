@@ -13,6 +13,7 @@ jobs:
     name: Validate compose
     runs-on: ubuntu-latest
     env:
+      BETTERSTACK_COLLECTOR_SECRET: validation-placeholder
       CALNODE_ENCRYPTION_KEY: validation-placeholder
       CALNODE_RECOVERY_SECRET: validation-placeholder
       NINEROUTER_JWT_SECRET: validation-placeholder
