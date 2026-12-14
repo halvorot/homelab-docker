@@ -31,7 +31,7 @@ services:
           cpus: "2.0"
 
   hermes-searxng:
-    image: ghcr.io/searxng/searxng:2026.12.6-410179429
+    image: ghcr.io/searxng/searxng:2026.12.6-760026281
     container_name: hermes-searxng
     restart: unless-stopped
     environment:
