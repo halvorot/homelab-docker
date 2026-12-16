@@ -6,18 +6,14 @@ it is separate from model selection. No host ports or Docker socket are exposed.
 
 ## Configuration
 
-- Image: official `nousresearch/hermes-agent:v1.0.0`, pinned by semantic version.
-  Docker Hub publishes the `v` prefix even though the Docker guide's generic
-  version example omits it.
+- The Hermes 1.0 image version is pinned in [Compose](compose.yaml).
 - `/srv/data/hermes` mounts at `/opt/data`: credentials, config, memory,
   sessions, skills, browser state, and logs. Keep it on native local storage.
 - `apps/hermes/managed/config.yaml` mounts read-only under `/etc/hermes`.
   Upstream managed scope merges its leaves over setup-generated configuration.
   Change these settings through Git; other settings stay editable in Hermes.
-- Caddy proxies the Webapp at port `9120`. The deprecated dashboard at `9119`
-  is disabled. Slack uses outbound Socket Mode, so no public webhook route is
-  needed. Old GitHub App private-key mounts are excluded from this fresh install;
-  the host files remain untouched. Add integrations separately when needed.
+- Caddy proxies the Webapp at port `9120`. Slack connects through outbound
+  Socket Mode.
 - Keep the image's entrypoint and default root bootstrap. s6 initializes the
   volume and drops services to UID/GID `10000` (overridable with `HERMES_UID` /
   `HERMES_GID`). Do not add `user:`, privileged mode, or the Docker socket.
@@ -26,66 +22,35 @@ it is separate from model selection. No host ports or Docker socket are exposed.
 - Unattended tool-loop hard stops and secret redaction are enabled. Keep approval
   controls enabled; do not enable `/yolo` for routine operation.
 
-## 1. Prepare before merging
+## 1. Prepare the install
 
-Run server commands over SSH on the **homelab server**, never the development
-machine. Keep the existing `/srv/data/hermes-old` backup.
-
-You already stopped Hermes and moved its old data directory. Confirm the paths:
-
-```sh
-docker inspect --format '{{.State.Status}}' hermes
-sudo ls -ld /srv/data/hermes-old
-sudo test ! -e /srv/data/hermes
-```
-
-If the last command succeeds, create the empty directory:
+On the homelab VM, create the data directory for the fresh instance.
 
 ```sh
 sudo mkdir -m 0700 /srv/data/hermes
 ```
 
-If it fails, inspect `/srv/data/hermes` first. Do not delete it or overwrite the
-backup. Stop any container using it before moving newly created data aside.
+Generate a secret with `openssl rand -hex 32` and set `HERMES_SEARXNG_SECRET`
+in the deployment configuration. See the
+[shared setup runbook](../../docs/setup.md#8-secrets).
 
-In GitHub Settings → Secrets and variables → Actions → `PLATFORM_ENV`, retain:
+Create a [Nous account](https://portal.nousresearch.com/) for Webapp sign-in.
+The setup below uses a ChatGPT/Codex subscription for inference.
 
-```env
-HERMES_SEARXNG_SECRET=<existing-strong-secret-or-new-openssl-rand-hex-32-value>
-```
-
-Generate a replacement only if needed: `openssl rand -hex 32`. Preserve every
-other service's variables. Remove the unused
-`HERMES_DASHBOARD_BASIC_AUTH_USERNAME`, `HERMES_DASHBOARD_BASIC_AUTH_PASSWORD`,
-and `HERMES_DASHBOARD_BASIC_AUTH_SECRET` entries. No Nous API key or paid model
-plan is configured by this deployment.
-
-Create a Nous account at <https://portal.nousresearch.com/> for Webapp sign-in.
-Do not select a paid model plan just to configure this install. If registration
-requires a payment or subscription, stop and review the current Portal policy;
-Codex inference does not need Nous billing.
-
-In Cloudflare Tunnel, retain this public hostname mapping:
+Add the Cloudflare Tunnel hostname mapping.
 
 ```text
 hermes.halvorteigen.no -> http://caddy:80
 ```
 
-An existing Cloudflare Access policy may remain as an additional gate. Restrict
-it to your account and ensure `/auth/callback` is reachable by your browser.
-The Hermes OAuth gate remains enabled behind it.
+If you use Cloudflare Access, restrict the policy to your account and verify
+that your browser can reach `/auth/callback`.
 
-## 2. Merge and let GitHub Actions deploy
+## 2. Deploy
 
-1. Open the PR. Wait for Compose and image-validation checks to pass.
-2. Mark the draft ready, review, then merge into `main`.
-3. Wait for the `deploy` workflow's **deploy job** to finish successfully.
-   It pulls the pinned image, recreates Hermes, and restarts Caddy because its
-   config changed. Do not run a second deployment concurrently on the server.
-
-The Webapp can report unhealthy / 502 until OAuth setup is complete. This is
-expected: remote access fails closed without a registered sign-in provider.
-The gateway container remains available for the following setup commands.
+Run the [deploy workflow](../../.github/workflows/deploy.yml) and wait for its
+deploy job to finish. The Webapp may return HTTP 502 until OAuth registration
+is complete. The container CLI is available for the next step.
 
 ## 3. Register Nous Webapp sign-in
 
@@ -113,7 +78,7 @@ docker exec hermes hermes --version
 docker exec -it hermes hermes setup
 ```
 
-Verify version `1.0.0`. Choose the ChatGPT/Codex subscription option, complete
+Verify the version matches the Compose image tag. Choose the ChatGPT/Codex subscription option, complete
 its browser/device-code sign-in, and select an available Codex model in the
 wizard. No OpenAI API key is needed. v1.0 setup focuses on the model provider;
 tools and messaging have separate commands below.
@@ -167,11 +132,7 @@ SearXNG. Do not select a paid extraction service unless wanted.
 
 ## 7. Connect Slack
 
-You can reuse your existing Slack app and its tokens without copying old Hermes
-state. Only one gateway should use those tokens. Ensure the app uses Socket
-Mode and has the current scopes/events described in the official Slack guide.
-
-For a new Slack app, generate the upstream manifest:
+Generate the Slack app manifest on the homelab VM.
 
 ```sh
 docker exec hermes hermes slack manifest --agent-view --write
@@ -215,7 +176,7 @@ docker logs --tail 100 hermes
 
 Allow startup time; rerun status/health if necessary. Expected:
 
-- Version is `1.0.0`; Docker health becomes `healthy`.
+- Docker reports the container as `healthy`.
 - `hermes doctor` reports the `/etc/hermes` managed config. Review actionable
   errors; missing optional services need not be enabled.
 - Open <https://hermes.halvorteigen.no> in a private browser window: it requires
@@ -228,25 +189,7 @@ Allow startup time; rerun status/health if necessary. Expected:
 `/api/health` and `/api/status` are intentionally public diagnostics;
 verify an actual chat/API operation requires authentication, not those paths.
 
-## Updates and rollback
-
-Keep `/srv/data/hermes-old` until the new installation passes the checks above.
-
-Update through an image-version PR and GitHub Actions. Do not use
-`hermes update` to modify the installed application inside this container.
-GitHub Actions restarts Hermes when managed config changes are merged. If you
-edit managed files directly during troubleshooting, restart Hermes explicitly.
-
-If v1.0 setup fails, keep both data directories and stop Hermes. To restore the
-old install, revert this PR (including the old proxy/auth configuration), restore
-the three old basic-auth variables in `PLATFORM_ENV`, and switch the bind path
-back to the old data **while Hermes is stopped**. Complete restoration before
-letting the revert deployment start. Do not run the old image against the new
-v1.0 data or copy the old state into the clean installation.
-
-## Official references
-
-Implementation checked against the **v1.0.0** sources, not just moving docs:
+## Hermes 1.0 references
 
 - [Release](https://github.com/NousResearch/hermes-agent/releases/tag/v1.0.0)
 - [Docker](https://github.com/NousResearch/hermes-agent/blob/v1.0.0/website/docs/user-guide/docker.md)
