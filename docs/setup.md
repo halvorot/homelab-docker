@@ -52,7 +52,7 @@ ssh <user>@<vm-ip-or-host>
 Install packages:
 
 ```bash
-sudo apt install -y git curl ca-certificates gnupg restic ufw
+sudo apt install -y git curl ca-certificates gnupg ufw
 ```
 
 Install docker as described here: https://docs.docker.com/engine/install/ubuntu/
@@ -114,13 +114,12 @@ sudo ufw delete allow OpenSSH
 ## 6. Folders
 
 ```bash
-sudo mkdir -p /srv/stacks/homelab-docker
-sudo mkdir -p /srv/data
-sudo mkdir -p /srv/data/n8n/postgres
-sudo mkdir -p /srv/data/n8n/n8n
-sudo mkdir -p /srv/scripts/backup
-sudo chown -R "$USER:$USER" /srv/stacks /srv/data /srv/scripts
+sudo mkdir -p /srv/stacks /srv/data/caddy
+sudo chown -R "$USER:$USER" /srv/stacks /srv/data/caddy
 ```
+
+See [`apps/`](../apps/) for service-specific setup, including any data
+directories to prepare before deploying.
 
 ## 7. Clone Repo On VM
 
@@ -134,7 +133,9 @@ HTTPS clone is fine until SSH deploy key is ready.
 
 ## 8. Secrets
 
-Edit .env with new secrets.
+Use [`.env.example`](../.env.example) to configure shared and app variables.
+Replace sample values and fill in credentials before deploying. Check the
+service-specific instructions under `apps/` where available.
 
 Generate random secrets:
 
@@ -152,17 +153,9 @@ In Cloudflare Zero Trust:
 4. Choose Docker connector.
 5. Copy tunnel token.
 
-Set:
-
-```env
-CLOUDFLARED_TOKEN=<token>
-```
-
-Add public hostnames:
-
-```text
-excalidraw.halvorteigen.no -> http://caddy:80
-```
+Put the tunnel token in `CLOUDFLARED_TOKEN` in `.env`. In Cloudflare, route the
+public hostnames defined in [the Caddyfile](../proxy/Caddyfile) to
+`http://caddy:80`.
 
 ## 10. GitHub Runner
 
@@ -187,65 +180,13 @@ Verify runner is online.
 In GitHub repo:
 
 1. Settings -> Secrets and variables -> Actions.
-2. Create or update the repository Actions secret named `PLATFORM_ENV`.
-3. Set its value to the complete production `.env` content. The deployment
-   workflow reads `PLATFORM_ENV` as an Actions secret.
+2. Set `PLATFORM_ENV` to the complete production `.env` content.
+3. Set `GHCR_PAT` to the token used to pull images from GitHub Container Registry.
 
-Future pushes to `main` deploy automatically.
+Pushes to `main` deploy automatically. Run the `deploy` workflow manually
+for an initial deployment without a push.
 
-Before deploying Better Stack, add `BETTERSTACK_COLLECTOR_SECRET` to `PLATFORM_ENV` (and to the local `.env` for manual deployments). See [Better Stack collector](../apps/betterstack/README.md).
-
-## 12. Restic Backups
-
-Set in `.env`:
-
-```env
-RESTIC_REPOSITORY=s3:<endpoint>/<bucket>/<path>
-RESTIC_PASSWORD=<random>
-AWS_ACCESS_KEY_ID=<key>
-AWS_SECRET_ACCESS_KEY=<secret>
-BACKUP_SOURCE=/srv/data
-RESTIC_CACHE_DIR=/srv/data/restic-cache
-```
-
-Run first backup:
-
-```bash
-./scripts/backup/restic-backup.sh
-restic snapshots
-```
-
-Test restore:
-
-```bash
-mkdir -p /tmp/homelab-restore-test
-./scripts/backup/restic-restore.sh latest /tmp/homelab-restore-test
-```
-
-Cron:
-
-```bash
-crontab -e
-```
-
-Add:
-
-```cron
-15 3 * * * cd /srv/stacks/homelab-docker && ./scripts/backup/restic-backup.sh >> /srv/data/restic-backup.log 2>&1
-```
-
-## 14. Proxmox Backups
-
-In Proxmox UI:
-
-1. Datacenter -> Storage: configure backup storage.
-2. Datacenter -> Backup -> Add.
-3. Select VM.
-4. Schedule daily.
-5. Mode: snapshot.
-6. Retention: 3-7 daily.
-
-## 15. Updates
+## 12. Updates
 
 Local change flow:
 
@@ -263,22 +204,9 @@ git pull
 ./scripts/deploy.sh
 ```
 
-## 16. Recovery
-
-1. reinstall Proxmox / Ubuntu VM
-2. install packages
-3. install Tailscale
-4. clone repo
-5. restore `/srv/data`
-6. restore `.env`
-7. start stack
-
-```bash
-./scripts/backup/restic-restore.sh latest /srv
-./scripts/deploy.sh
-```
+`./scripts/deploy.sh` prunes unused containers, networks, images, build cache,
+and anonymous volumes after deployment.
 
 ## Open Items
 
 - add `.env` validation script
-- consider systemd timer for Restic instead of cron

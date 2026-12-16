@@ -22,6 +22,6 @@ docker logs --tail 50 better-stack-collector-host
 docker stats --no-stream better-stack-collector better-stack-collector-host
 ```
 
-Confirm host and container metrics and logs appear in Better Stack, verify ingestion quotas and configure independent heartbeat/uptime alerts. Filter sensitive logs before ingestion. The vendor resource defaults cap the two containers at 1 GiB and 2 GiB respectively. State is retained at the vendor's default /var/lib/better-stack, outside the normal /srv/data backup; reconnecting with the collector secret can recreate the deployment, but buffered telemetry is not backed up. No changes to Proxmox or HAOS are included.
+Confirm host and container metrics and logs appear in Better Stack, verify ingestion quotas and configure independent heartbeat/uptime alerts. Filter sensitive logs before ingestion. The vendor resource defaults cap the two containers at 1 GiB and 2 GiB respectively. The collector stores local state and buffered telemetry in `/var/lib/better-stack`. No changes to Proxmox or HAOS are included.
 
 For upgrades, review upstream Compose changes and update both image tags together. To roll back, revert the PR through the normal deployment workflow; keep the state directory unless intentionally decommissioning.

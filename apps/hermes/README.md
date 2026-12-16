@@ -228,12 +228,9 @@ Allow startup time; rerun status/health if necessary. Expected:
 `/api/health` and `/api/status` are intentionally public diagnostics;
 verify an actual chat/API operation requires authentication, not those paths.
 
-## Backup, updates, and recovery
+## Updates and rollback
 
 Keep `/srv/data/hermes-old` until the new installation passes the checks above.
-Back up the new `/srv/data/hermes` securely: it contains credentials. Use the
-repo's backup process; for a filesystem copy of SQLite data, stop Hermes first
-or use a SQLite-aware backup. Verify recovery before deleting the old backup.
 
 Update through an image-version PR and GitHub Actions. Do not use
 `hermes update` to modify the installed application inside this container.
