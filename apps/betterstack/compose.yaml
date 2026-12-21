@@ -1,7 +1,7 @@
 # Based on https://github.com/BetterStackHQ/collector/blob/v1.2.9/docker-compose.yml
 services:
   betterstack-collector:
-    image: ghcr.io/betterstackhq/collector:1.2.9
+    image: ghcr.io/betterstackhq/collector:1.2.10
     container_name: better-stack-collector
     restart: unless-stopped
     uts: host
