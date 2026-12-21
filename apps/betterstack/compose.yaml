@@ -31,7 +31,7 @@ services:
       - /var/lib/better-stack:/var/lib/better-stack
 
   betterstack-collector-host:
-    image: ghcr.io/betterstackhq/collector-ebpf:1.2.9
+    image: ghcr.io/betterstackhq/collector-ebpf:1.2.10
     container_name: better-stack-collector-host
     restart: unless-stopped
     init: true
