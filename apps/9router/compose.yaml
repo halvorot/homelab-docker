@@ -1,6 +1,6 @@
 services:
   9router:
-    image: decolua/9router:0.6.3
+    image: decolua/9router:0.6.5
     container_name: 9router
     restart: always
     environment:
