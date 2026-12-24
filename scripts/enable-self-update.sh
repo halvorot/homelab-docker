@@ -47,10 +47,11 @@ grep -Fxq "REPO_URL=$repo_url" .env ||
   fail "Check the public repository URL against .doco-cd.controller.yml."
 
 # Match the running instance before any recreation. Never create a replacement volume.
-id=$(docker ps -q --filter "label=com.docker.compose.project=$project" \
+id=$(docker ps --no-trunc -q --filter "label=com.docker.compose.project=$project" \
   --filter "label=com.docker.compose.service=$service")
 [[ -n $id && $id != *$'\n'* ]] || fail "Expected exactly one running controller."
-[[ $(docker compose -f compose.yaml ps -q "$service") == "$id" ]] ||
+local_id=$(docker compose -f compose.yaml ps -q "$service")
+[[ -n $local_id && $id == "$local_id"* ]] ||
   fail "The local Compose file does not own the running controller."
 mount=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$id")
 [[ $mount == "$volume" ]] || fail "Unexpected /data volume: $mount"
@@ -79,7 +80,7 @@ fi
 
 # Pull before touching the installed file. Keep the original next to its relative mounts.
 docker --config "$controller/docker" pull "$image"
-[[ $(git -C "$repo" rev-parse HEAD) == "$sha" && $(docker compose -f compose.yaml ps -q "$service") == "$id" ]] ||
+[[ $(git -C "$repo" rev-parse HEAD) == "$sha" && $(docker compose -f compose.yaml ps -q "$service") == "$local_id" ]] ||
   fail "The checkout or controller changed during the image pull. Check again."
 backup=$(mktemp ./compose.before-self-update.XXXXXXXX)
 cp compose.yaml "$backup"
