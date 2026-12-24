@@ -1,7 +1,0 @@
-name: homelab-probe
-compose_files:
-  - deploy/probe.yaml
-remove_orphans: false
-prune_images: true
-external_secrets_paths:
-  - path: "8a067a79-df30-4ff1-84e7-b52a00c18148:ff226390-2e41-4faf-b1b6-b52a00c1918f"

@@ -17,7 +17,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Validate controller, probe and production
+      - name: Validate controller and production
         run: ./scripts/validate.rb
 
       - name: Log in to GHCR
