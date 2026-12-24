@@ -1,27 +1,34 @@
 # Operate doco-cd
 
 Use [fresh installation](setup.md) for an empty VM. Run these commands on the
-homelab VM as root. The installed controller lives at `/srv/stacks/doco-cd`.
-It manages the separate `homelab-docker` Compose project from `main`.
+homelab VM as root. On an existing manual install, [enable self-updates once](self-update.md).
+The controller polls two separate Compose projects on `main` every two minutes.
+It owns `homelab-controller` and deploys apps to `homelab-docker`. Bootstrap files
+and credentials stay under `/srv/stacks/doco-cd`.
 
 | Change | Where to make it | How it takes effect |
 | --- | --- | --- |
 | App image, settings, route or tracked mount | Reviewed PR to `main` | doco-cd polls Git every two minutes |
 | Application secret | Edit the existing key in Bitwarden EU | The next poll compares resolved values and redeploys affected services |
-| Controller image or settings | Review [controller Compose](../deploy/compose.yaml) in Git and update the installed copy | Recreate the controller on the VM |
-| Machine token or registry login | Protected files under the controller directory | Recreate the controller after replacing the credential |
+| Controller image or settings | Review [controller Compose](../deploy/compose.yaml) in Git | The [controller poll](../.doco-cd.controller.yml) checks the replacement's health and hands over |
+| Machine token or registry login | Protected VM files in the controller directory | Recreate the controller from the current Git config after rotation |
 
 ## Check a deployment
 
 ```bash
-cd /srv/stacks/doco-cd
-docker compose ps
-docker compose logs --since=15m --tail=60 doco-cd
+controller_id() {
+  docker ps -q --filter label=com.docker.compose.project=homelab-controller \
+    --filter label=com.docker.compose.service=doco-cd
+}
+id=$(controller_id)
+docker inspect --format '{{.Config.Image}} {{.State.Health.Status}}' "$id"
+docker logs --since=15m --tail=60 "$id"
 docker ps -a --filter label=com.docker.compose.project=homelab-docker \
   --format 'table {{.Names}}\t{{.Status}}'
 ```
 
-Check `target=production`, the merged revision and the final job result.
+Check the target (`production` or `controller`), the merged revision and the
+final job result. Run the block again after a handover to get the new ID.
 A successful poll with no changes should leave container IDs stable.
 The n8n sandbox certificate job exits with code zero. The Beszel agent
 can take two minutes for its first health check. Verify web routes, login
@@ -49,10 +56,6 @@ ten-minute timeout. Check the failing service's health and logs before restartin
    then stop and remove only that container after preserving any needed data.
    Keep its volumes through the rollback window.
 
-Controller settings are copied at install. Updating `deploy/compose.yaml` in Git
-does not upgrade the running controller. A change to an app image tag in an
-app's Compose file does deploy through Git.
-
 ## Rotate credentials
 
 For an application token, create the replacement at the issuer first, update
@@ -65,62 +68,76 @@ to test automatic updates without rotating a production key.
 For the controller, work in `/srv/stacks/doco-cd`. Use the
 [hidden prompts](setup.md#install-the-controller) to replace only the affected
 file. Root owns `credentials/bitwarden` and `docker/config.json` with mode 600.
-Use the dedicated Docker config directory for GHCR. Verify the new login,
-then run `docker compose up -d --force-recreate` and check the next poll.
-Keep a separate recovery copy of the bootstrap credentials in secure storage.
-
-## Upgrade the controller
-
-Review the new version and controller diff. Preserve the installed project
-name, volume, secrets and production target. The following assumes the separate
-checkout is clean and tracks `main`. A brief controller restart pauses polling
-while existing apps keep running.
-
-```bash
-cd /srv/stacks/homelab-docker
-git pull --ff-only origin main
-cd /srv/stacks/doco-cd
-diff -u compose.yaml ../homelab-docker/deploy/compose.yaml
-```
-
-A diff exits 1 when files differ. Review it before applying this block.
+The two host files are mounted read-only by absolute path. A registry login
+can replace its file on disk. Verify the new login and refresh the mounts
+using the reviewed production file in the separate VM checkout:
 
 ```bash
 (
   set -eu
+  cd /srv/stacks/homelab-docker
+  git pull --ff-only origin main
   cd /srv/stacks/doco-cd
-  backup=$(mktemp ./compose.previous.XXXXXXXX)
-  cp -p compose.yaml "$backup"
-  printf 'Previous controller: %s\n' "$backup"
-  install -m 600 ../homelab-docker/deploy/compose.yaml compose.yaml
-  docker compose config --quiet
-  docker compose config | grep -F 'target: production' >/dev/null
-  docker compose pull
-  docker compose up -d
-  docker compose logs --tail=30 doco-cd
+  docker compose --env-file .env -f ../homelab-docker/deploy/compose.yaml config --quiet
+  docker compose --env-file .env -f ../homelab-docker/deploy/compose.yaml up -d --force-recreate doco-cd
 )
 ```
 
-To roll back the controller, restore the saved file to `compose.yaml` and
-run `docker compose up -d` from this directory. Keep the controller data volume
-and its credentials. The controller can self-update only after a separate
-[managed takeover](https://doco.cd/latest/Advanced/Self-Updating/).
+Keep a recovery copy of the credentials in secure storage. Verify the next
+poll before revoking the original token.
+
+## Upgrade the controller
+
+1. Review Renovate's tag and multi-platform digest in [deploy/compose.yaml](../deploy/compose.yaml).
+   Check release notes and take a backup. Keep `homelab-controller`, service
+   `doco-cd`, external `homelab-controller_data` and the credential paths stable.
+2. Merge to `main` after CI passes. The existing controller checks the
+   `controller` target on the next poll. The default self-update strategy starts
+   the new version alongside the old instance where possible. The health check
+   gates the handover. A fixed container name or host port prevents this strategy.
+3. [Check the active image](#check-a-deployment), health and both targets on
+   the next poll. No host pull, SSH deployment or cron job is needed. The
+   controller manifest keeps previous images for recovery. A failed release
+   needs a new commit to retry. Revert or fix the bad commit on `main`.
+
+The manual copy in `/srv/stacks/doco-cd` can become stale after the first
+upgrade. Use labels to identify the running service. The controller's health
+check verifies its process. Verify Bitwarden, polling and GHCR separately.
+See [upstream handover and failure handling](https://doco.cd/latest/Advanced/Self-Updating/).
 
 ## Pause and roll back
 
-To stop automatic changes during an incident, use `docker compose stop doco-cd`
-from `/srv/stacks/doco-cd`. Existing application containers keep running.
+Use [the status commands](#check-a-deployment) in the same shell first.
+Wait for any active handover to settle to one controller, then run
+`docker stop "$(controller_id)"` to pause polling. Existing apps keep running.
 
-- **Git** — revert the offending change through a PR. Verify the fix is on
-  `main` before restarting polling. Check for incompatible database migrations
-  before deploying an older image.
+- **Git** — revert the change through a PR. Check for incompatible database
+  migrations before deploying an older image.
 - **Bitwarden** — restore the known-good value together with the issuing
-  service or database. A Git revert cannot reverse a Bitwarden edit.
-- **Controller** — restore the previous Compose file or credentials as above.
+  system. A Git revert cannot reverse a Bitwarden edit.
+- **Controller** — if the old controller is healthy, merge a revert and let
+  it poll again. For a broken controller, first fix `main`, then use the
+  recovery commands below.
 
-Resume with `docker compose up -d` in the controller directory. Check the
-deployment and app data. Avoid a second deployer, volume pruning or removing
-the controller's data volume. The running stack can depend on its bind mounts.
+To resume a manually stopped controller, run `docker start "$id"` with the
+exact stopped ID from the status check. For recovery where the controller
+cannot start, verify no second instance or update helper is running and use
+the reviewed fixed revision:
+
+```bash
+(
+  set -eu
+  cd /srv/stacks/homelab-docker
+  git pull --ff-only origin main
+  cd /srv/stacks/doco-cd
+  docker volume inspect homelab-controller_data >/dev/null
+  docker compose --env-file .env -f ../homelab-docker/deploy/compose.yaml up -d doco-cd
+)
+```
+
+Verify app health and data. Keep the controller volume, including its update
+journal and app bind mounts. Never run a second production controller or prune
+volumes during recovery.
 
 ## Backups and recovery
 

@@ -103,7 +103,9 @@ grep -hoE '\$\{[A-Z0-9_]+:\?' docker-compose.yml apps/*/compose.yaml \
 
 Run once on a fresh VM. The controller has its own Compose project
 `homelab-controller`, named data volume and root-only configuration directory.
-The controller's `.env` holds its public repository URL and target.
+The initial install uses a local Compose override to poll **only the probe**.
+Production follows [the controller target](../.doco-cd.controller.yml) in Git.
+Keep the public Git URL in that target identical to this checkout's origin.
 The controller reads application secrets from Bitwarden at deployment time.
 
 ```bash
@@ -113,10 +115,11 @@ The controller reads application secrets from Bitwarden at deployment time.
   repo_url=$(git remote get-url origin)
   mkdir -m 700 /srv/stacks/doco-cd
   install -m 600 deploy/compose.yaml /srv/stacks/doco-cd/compose.yaml
+  install -m 600 deploy/probe.override.yaml /srv/stacks/doco-cd/compose.override.yaml
   cd /srv/stacks/doco-cd
   umask 077
   mkdir -m 700 credentials docker
-  printf 'REPO_URL=%s\nPOLL_TARGET=probe\n' "$repo_url" > .env
+  printf 'REPO_URL=%s\n' "$repo_url" > .env
 )
 cd /srv/stacks/doco-cd
 ```
@@ -160,6 +163,12 @@ itself only uses a public Alpine image.
     echo "Checking $image"
     docker --config "$PWD/docker" manifest inspect "$image" >/dev/null
   done
+  if docker volume inspect homelab-controller_data >/dev/null 2>&1; then
+    echo 'Controller data already exists. Check the backup or running installation.'
+    exit 1
+  fi
+  docker volume create homelab-controller_data
+  test -f compose.override.yaml
   docker compose config --quiet
   docker compose config | grep -F 'target: probe' >/dev/null
   docker compose up -d
@@ -182,6 +191,11 @@ docker exec "$probe" printenv PROBE
 
 ## Enable production
 
+The controller reuses the external `homelab-controller_data` volume created
+above. Moving the probe override out of Compose discovery enables both the
+application and controller polls. Use this one-time handover for a new host.
+For a running production controller, follow [takeover](self-update.md).
+
 Check that `main` contains the intended version and all production secrets
 are populated. Only run this on a fresh or restored VM with no existing
 production containers. Keep SSH available independently of the tunnel.
@@ -190,22 +204,25 @@ production containers. Keep SSH available independently of the tunnel.
 (
   set -eu
   cd /srv/stacks/doco-cd
-  grep -qx 'POLL_TARGET=probe' .env
+  test -f compose.override.yaml
+  docker compose config | grep -F 'target: probe' >/dev/null
   existing=$(docker ps -aq --filter label=com.docker.compose.project=homelab-docker)
   test -z "$existing" || { echo "Production already exists"; exit 1; }
   docker compose stop doco-cd
   DOCO_PROBE=cleanup docker compose -p homelab-probe \
     -f /srv/stacks/homelab-docker/deploy/probe.yaml down
-  sed -i 's/^POLL_TARGET=probe$/POLL_TARGET=production/' .env
-  docker compose config --quiet
-  docker compose config | grep -F 'target: production' >/dev/null
+  docker compose -f compose.yaml config --quiet
+  docker compose -f compose.yaml config | grep -F 'target: production' >/dev/null
+  docker compose -f compose.yaml config | grep -F 'target: controller' >/dev/null
+  mv compose.override.yaml probe.disabled.yaml
   docker compose up -d --force-recreate
   docker compose logs --tail=30 doco-cd
 )
 ```
 
 Remove the temporary `DOCO_PROBE` key from Bitwarden after removing the
-probe. [Verify deployment and the next poll](doco-cd.md#check-a-deployment).
+probe. After takeover the installed Compose copy is for recovery only.
+[Verify deployment and the next poll](doco-cd.md#check-a-deployment).
 Allow up to ten minutes for the initial stack to start.
 
 ## Finish app setup
