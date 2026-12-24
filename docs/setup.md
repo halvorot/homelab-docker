@@ -104,8 +104,7 @@ grep -hoE '\$\{[A-Z0-9_]+:\?' docker-compose.yml apps/*/compose.yaml \
 Run once on a fresh VM. The controller has its own Compose project
 `homelab-controller`, named data volume and root-only configuration directory.
 The controller's `.env` holds its public repository URL and target.
-Application secrets stay in Bitwarden. No production dotenv or Actions runner
-is needed for this install.
+The controller reads application secrets from Bitwarden at deployment time.
 
 ```bash
 (

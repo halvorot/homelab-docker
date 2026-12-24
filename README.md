@@ -8,8 +8,7 @@ Docker socket. GitHub-hosted Actions validate pull requests and pushes to
 - [Set up a fresh VM](docs/setup.md) from an empty disk or a backup.
 - [Operate doco-cd](docs/doco-cd.md) to check a deployment, rotate secrets,
   upgrade the controller or roll back.
-- [Retire the private runner](docs/doco-cd.md#retire-the-private-runner)
-  after verifying the migration.
+- [Back up and restore the homelab](docs/doco-cd.md#backups-and-recovery).
 
 ## What lives where
 
