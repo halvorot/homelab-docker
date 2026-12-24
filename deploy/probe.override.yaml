@@ -1,0 +1,10 @@
+# Fresh installs only. Keep the first poll isolated from production and takeover.
+services:
+  doco-cd:
+    environment:
+      SELF_UPDATE_ENABLED: "false"
+      POLL_CONFIG: |
+        - url: ${REPO_URL:?Set GitHub HTTPS clone URL}
+          reference: main
+          target: probe
+          interval: 2m

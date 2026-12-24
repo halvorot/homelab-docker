@@ -2,12 +2,19 @@ name: homelab-controller
 
 services:
   doco-cd:
-    image: ghcr.io/kimdre/doco-cd:0.145.0
+    image: ghcr.io/kimdre/doco-cd:0.145.0@sha256:a39a6cfd7fdb2b534c9a2e4d5602897fd9a1833213d3c133d3ce7bf146a8a5c6
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/healthcheck"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
     environment:
+      SELF_UPDATE_ENABLED: "true"
       SECRET_PROVIDER: bitwarden_sm
       SECRET_PROVIDER_API_URL: ${BITWARDEN_URL:-https://vault.bitwarden.eu}/api
       SECRET_PROVIDER_IDENTITY_URL: ${BITWARDEN_URL:-https://vault.bitwarden.eu}/identity
@@ -15,18 +22,29 @@ services:
       POLL_CONFIG: |
         - url: ${REPO_URL:?Set GitHub HTTPS clone URL}
           reference: main
-          target: ${POLL_TARGET:-probe}
+          target: production
+          interval: 2m
+        - url: ${REPO_URL:?Set GitHub HTTPS clone URL}
+          reference: main
+          target: controller
           interval: 2m
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - data:/data
-      - ./docker/config.json:/root/.docker/config.json:ro
-    secrets:
-      - bitwarden
-
-secrets:
-  bitwarden:
-    file: ./credentials/bitwarden
+      - type: bind
+        source: /srv/stacks/doco-cd/docker/config.json
+        target: /root/.docker/config.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /srv/stacks/doco-cd/credentials/bitwarden
+        target: /run/secrets/bitwarden
+        read_only: true
+        bind:
+          create_host_path: false
 
 volumes:
   data:
+    external: true
+    name: homelab-controller_data

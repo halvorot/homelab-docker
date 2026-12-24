@@ -5,6 +5,11 @@
   ],
   "packageRules": [
     {
+      "matchManagers": ["docker-compose"],
+      "matchPackageNames": ["ghcr.io/kimdre/doco-cd"],
+      "automerge": false
+    },
+    {
       "matchManagers": [
         "docker-compose"
       ],

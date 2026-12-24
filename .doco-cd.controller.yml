@@ -1,0 +1,9 @@
+name: homelab-controller
+working_dir: deploy
+compose_files:
+  - compose.yaml
+environment:
+  REPO_URL: https://github.com/halvorot/homelab-docker.git
+timeout: 3m
+remove_orphans: false
+prune_images: false

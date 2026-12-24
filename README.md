@@ -5,6 +5,7 @@ A single Ubuntu VM runs the homelab. Every two minutes, doco-cd checks
 Docker socket. GitHub-hosted Actions validate pull requests and pushes to
 `main`. Deployment can start before post-merge checks finish.
 
+- [Enable self-updates on the existing VM](docs/self-update.md) once after merging.
 - [Set up a fresh VM](docs/setup.md) from an empty disk or a backup.
 - [Operate doco-cd](docs/doco-cd.md) to check a deployment, rotate secrets,
   upgrade the controller or roll back.
@@ -16,7 +17,7 @@ Docker socket. GitHub-hosted Actions validate pull requests and pushes to
 | --- | --- |
 | [Production manifest](.doco-cd.production.yml) | Ordered Compose files for the `homelab-docker` project and its Bitwarden project path |
 | [Root Compose](docker-compose.yml), [apps](apps/), [Caddyfile](proxy/Caddyfile) | Shared infrastructure, service definitions, routes and versioned config |
-| [Controller](deploy/compose.yaml) | Installed separately at `/srv/stacks/doco-cd` on the VM |
+| [Controller target](.doco-cd.controller.yml) | Manages [doco-cd](deploy/compose.yaml) as the separate `homelab-controller` project. Renovate proposes upgrades through PRs |
 | [Probe](.doco-cd.probe.yml) | Disposable first-install check for secret updates |
 | [Key reference](.env.example) | Application variable names and sample values. Live credentials belong in Bitwarden |
 | VM data disks and Docker named volumes | Databases, keys and application state |
