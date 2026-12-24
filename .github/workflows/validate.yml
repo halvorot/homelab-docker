@@ -1,6 +1,8 @@
 name: validate
 
 on:
+  push:
+    branches: ["main"]
   pull_request:
   workflow_call:
 
@@ -13,6 +15,21 @@ jobs:
     name: Validate compose
     runs-on: ubuntu-latest
     env:
+      CLOUDFLARED_TOKEN: validation-placeholder
+      BESZEL_AGENT_TOKEN: validation-placeholder
+      DAWARICH_POSTGRES_PASSWORD: validation-placeholder
+      DAWARICH_SECRET_KEY_BASE: validation-placeholder
+      N8N_SEARXNG_SECRET: validation-placeholder
+      N8N_SANDBOX_API_RUNNER_API_KEY: validation-placeholder
+      N8N_SANDBOX_API_RUNNER_REGISTRATION_TOKEN: validation-placeholder
+      N8N_SANDBOX_API_KEYS: validation-placeholder
+      N8N_INSTANCE_AI_SANDBOX_API_KEY: validation-placeholder
+      N8N_RUNNERS_AUTH_TOKEN: validation-placeholder
+      N8N_POSTGRES_USER: validation-placeholder
+      N8N_POSTGRES_PASSWORD: validation-placeholder
+      N8N_POSTGRES_DB: validation-placeholder
+      N8N_POSTGRES_NON_ROOT_USER: validation-placeholder
+      N8N_POSTGRES_NON_ROOT_PASSWORD: validation-placeholder
       BETTERSTACK_COLLECTOR_SECRET: validation-placeholder
       CALNODE_ENCRYPTION_KEY: validation-placeholder
       CALNODE_RECOVERY_SECRET: validation-placeholder
@@ -22,12 +39,23 @@ jobs:
       NINEROUTER_MACHINE_ID_SALT: validation-placeholder
       NINEROUTER_SEARXNG_SECRET: validation-placeholder
       HERMES_SEARXNG_SECRET: validation-placeholder
-      RYOT_POSTGRES_PASSWORD: validation-placeholder
-      RYOT_SERVER_ADMIN_ACCESS_TOKEN: validation-placeholder
+      VOICEBOARD_GROQ_API_KEY: validation-placeholder
+      VOICEBOARD_DEEPGRAM_API_KEY: validation-placeholder
+      VOICEBOARD_DATABASE_URL: validation-placeholder
+      VOICEBOARD_SUPABASE_URL: validation-placeholder
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Check doco-cd Compose file order
+        shell: bash
+        run: |
+          diff -u <(awk '$1 == "-f" {print $2}' scripts/deploy.sh) \
+            <(awk '$1 == "-" && $2 ~ /compose\.ya?ml$/ {print $2}' .doco-cd.production.yml)
+          DOCO_PROBE=validation docker compose -f deploy/probe.yaml config --quiet
+          BITWARDEN_URL=https://vault.bitwarden.eu REPO_URL=https://github.com/example/repo.git \
+            docker compose -f deploy/compose.yaml config --quiet
 
       - name: Validate compose
         run: ./scripts/deploy.sh config --quiet

@@ -1,8 +1,6 @@
 name: deploy
 
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -35,26 +33,22 @@ jobs:
       - name: Trust workspace git dir
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Detect runtime config changes
-        if: github.event_name == 'push'
-        id: config_changes
-        uses: dorny/paths-filter@v4
-        with:
-          filters: |
-            caddyfile:
-              - proxy/Caddyfile
-            hermes_managed:
-              - apps/hermes/managed/**
-
-      - name: Write env
+      - name: Prepare temporary Compose variables
+        id: dotenv
+        env:
+          PLATFORM_ENV: ${{ secrets.PLATFORM_ENV }}
         run: |
-          umask 077
-          printf '%s\n' "${{ secrets.PLATFORM_ENV }}" > .env
+          : "${PLATFORM_ENV:?Missing PLATFORM_ENV}"
+          env_file=$(mktemp "$RUNNER_TEMP/homelab.XXXXXXXX")
+          printf 'path=%s\n' "$env_file" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$PLATFORM_ENV" > "$env_file"
 
       - name: Ensure Docker network
         run: docker network create homelab-docker || true
 
       - name: Validate compose
+        env:
+          COMPOSE_ENV_FILES: ${{ steps.dotenv.outputs.path }}
         run: ./scripts/deploy.sh config --quiet
 
       - name: Log in to GHCR
@@ -65,12 +59,12 @@ jobs:
           password: ${{ secrets.GHCR_PAT }}
 
       - name: Deploy
+        env:
+          COMPOSE_ENV_FILES: ${{ steps.dotenv.outputs.path }}
         run: ./scripts/deploy.sh
 
-      - name: Restart Caddy
-        if: github.event_name == 'push' && steps.config_changes.outputs.caddyfile == 'true'
-        run: docker compose -f docker-compose.yml restart caddy
-
-      - name: Restart Hermes after managed config changes
-        if: github.event_name == 'push' && steps.config_changes.outputs.hermes_managed == 'true'
-        run: docker compose -f docker-compose.yml -f apps/hermes/compose.yaml restart hermes
+      - name: Remove temporary Compose variables
+        if: always() && steps.dotenv.outputs.path != ''
+        env:
+          ENV_FILE: ${{ steps.dotenv.outputs.path }}
+        run: rm -f -- "$ENV_FILE"

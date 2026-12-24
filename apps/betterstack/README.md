@@ -5,7 +5,7 @@ The Docker VM sends logs and metrics to Better Stack Cloud. The two containers a
 ## Before merging
 
 1. Create the Docker collector in Better Stack Telemetry and copy its collector secret.
-2. Add `BETTERSTACK_COLLECTOR_SECRET=<secret>` to the existing GitHub Actions `PLATFORM_ENV` secret. For manual deployments add it to the local `.env`. Never commit the real secret.
+2. Set `BETTERSTACK_COLLECTOR_SECRET` in the `homelab-docker` Bitwarden project.
 3. Do not run the vendor installer alongside this stack. If it was already installed, stop and remove its two containers first (preserve /var/lib/better-stack).
 4. Review the privileged host collector and broad read-only host mounts. The Docker socket grants powerful host access even when mounted read-only.
 

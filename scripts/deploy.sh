@@ -17,10 +17,6 @@ CORE_COMPOSE_FILES="
   -f apps/hermes/compose.yaml
 "
 
-clean_docker() {
-  docker system prune -a --volumes -f
-}
-
 ensure_network() {
   docker network inspect homelab-docker >/dev/null 2>&1 || \
     docker network create homelab-docker
@@ -35,7 +31,6 @@ deploy() {
   ensure_network
   run_core pull
   run_core up -d --remove-orphans
-  clean_docker
 }
 
 if [ "${1:-}" = "config" ]; then
