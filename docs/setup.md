@@ -121,19 +121,14 @@ sudo chown -R "$USER:$USER" /srv/stacks /srv/data/caddy
 See [`apps/`](../apps/) for service-specific setup, including any data
 directories to prepare before deploying.
 
-## 7. Clone Repo On VM
+## 7. Repository
 
-```bash
-git clone git@github.com:halvorot/homelab-docker.git /srv/stacks/homelab-docker
-cd /srv/stacks/homelab-docker
-cp .env.example .env
-```
-
-HTTPS clone is fine until SSH deploy key is ready.
+Follow [controller installation](doco-cd.md#4-install-the-controller-on-the-vm)
+to clone the repository once and install the controller on the VM.
 
 ## 8. Secrets
 
-Use [`.env.example`](../.env.example) to configure shared and app variables.
+Use [`.env.example`](../.env.example) as a key reference for the Bitwarden Secrets Manager project.
 Replace sample values and fill in credentials before deploying. Check the
 service-specific instructions under `apps/` where available.
 
@@ -153,60 +148,12 @@ In Cloudflare Zero Trust:
 4. Choose Docker connector.
 5. Copy tunnel token.
 
-Put the tunnel token in `CLOUDFLARED_TOKEN` in `.env`. In Cloudflare, route the
+Put the tunnel token in `CLOUDFLARED_TOKEN` in Bitwarden. In Cloudflare, route the
 public hostnames defined in [the Caddyfile](../proxy/Caddyfile) to
 `http://caddy:80`.
 
-## 10. GitHub Runner
+## 10. Deployment
 
-In GitHub repo:
-
-1. Settings -> Actions -> Runners.
-2. New self-hosted runner.
-3. Linux x64.
-4. Run shown commands on VM.
-
-Install as service:
-
-```bash
-sudo ./svc.sh install root
-sudo ./svc.sh start
-```
-
-Verify runner is online.
-
-## 11. GitHub Actions Configuration
-
-In GitHub repo:
-
-1. Settings -> Secrets and variables -> Actions.
-2. Set `PLATFORM_ENV` to the complete production `.env` content.
-3. Set `GHCR_PAT` to the token used to pull images from GitHub Container Registry.
-
-Pushes to `main` deploy automatically. Run the `deploy` workflow manually
-for an initial deployment without a push.
-
-## 12. Updates
-
-Local change flow:
-
-```bash
-git add .
-git commit -m "update homelab"
-git push
-```
-
-Deploy manually on VM:
-
-```bash
-cd /srv/stacks/homelab-docker
-git pull
-./scripts/deploy.sh
-```
-
-`./scripts/deploy.sh` prunes unused containers, networks, images, build cache,
-and anonymous volumes after deployment.
-
-## Open Items
-
-- add `.env` validation script
+Follow the [doco-cd runbook](doco-cd.md). For a fresh VM, create the external
+network with `docker network create homelab-docker` and skip the old stack
+shutdown. Configure the app data directories before enabling production.

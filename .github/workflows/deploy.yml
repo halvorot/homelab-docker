@@ -1,8 +1,6 @@
 name: deploy
 
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -35,21 +33,12 @@ jobs:
       - name: Trust workspace git dir
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Detect runtime config changes
-        if: github.event_name == 'push'
-        id: config_changes
-        uses: dorny/paths-filter@v4
-        with:
-          filters: |
-            caddyfile:
-              - proxy/Caddyfile
-            hermes_managed:
-              - apps/hermes/managed/**
-
       - name: Write env
+        env:
+          PLATFORM_ENV: ${{ secrets.PLATFORM_ENV }}
         run: |
           umask 077
-          printf '%s\n' "${{ secrets.PLATFORM_ENV }}" > .env
+          printf '%s\n' "${PLATFORM_ENV:?Missing PLATFORM_ENV}" > .env
 
       - name: Ensure Docker network
         run: docker network create homelab-docker || true
@@ -67,10 +56,6 @@ jobs:
       - name: Deploy
         run: ./scripts/deploy.sh
 
-      - name: Restart Caddy
-        if: github.event_name == 'push' && steps.config_changes.outputs.caddyfile == 'true'
-        run: docker compose -f docker-compose.yml restart caddy
-
-      - name: Restart Hermes after managed config changes
-        if: github.event_name == 'push' && steps.config_changes.outputs.hermes_managed == 'true'
-        run: docker compose -f docker-compose.yml -f apps/hermes/compose.yaml restart hermes
+      - name: Remove deployment environment
+        if: always()
+        run: rm -f .env

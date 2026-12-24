@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+/deploy/credentials/
+/deploy/docker/
 
 .DS_Store
 *.log

@@ -1,0 +1,37 @@
+name: homelab-controller
+
+services:
+  doco-cd:
+    image: ghcr.io/kimdre/doco-cd:0.144.0
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      GIT_ACCESS_TOKEN_FILE: /run/secrets/github
+      GIT_AUTH_DOMAINS: "- domains: [github.com]"
+      SECRET_PROVIDER: bitwarden_sm
+      SECRET_PROVIDER_API_URL: ${BITWARDEN_URL:-https://vault.bitwarden.eu}/api
+      SECRET_PROVIDER_IDENTITY_URL: ${BITWARDEN_URL:-https://vault.bitwarden.eu}/identity
+      SECRET_PROVIDER_ACCESS_TOKEN_FILE: /run/secrets/bitwarden
+      POLL_CONFIG: |
+        - url: ${REPO_URL:?Set GitHub HTTPS clone URL}
+          reference: main
+          target: ${POLL_TARGET:-probe}
+          interval: 2m
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - data:/data
+      - ./docker/config.json:/root/.docker/config.json:ro
+    secrets:
+      - github
+      - bitwarden
+
+secrets:
+  github:
+    file: ./credentials/github
+  bitwarden:
+    file: ./credentials/bitwarden
+
+volumes:
+  data:

@@ -48,8 +48,8 @@ that your browser can reach `/auth/callback`.
 
 ## 2. Deploy
 
-Run the [deploy workflow](../../.github/workflows/deploy.yml) and wait for its
-deploy job to finish. The Webapp may return HTTP 502 until OAuth registration
+After [doco-cd](../../docs/doco-cd.md) deploys the stack, check the Hermes
+container is running. The Webapp may return HTTP 502 until OAuth registration
 is complete. The container CLI is available for the next step.
 
 ## 3. Register Nous Webapp sign-in
