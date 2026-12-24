@@ -33,17 +33,22 @@ jobs:
       - name: Trust workspace git dir
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Write env
+      - name: Prepare temporary Compose variables
+        id: dotenv
         env:
           PLATFORM_ENV: ${{ secrets.PLATFORM_ENV }}
         run: |
-          umask 077
-          printf '%s\n' "${PLATFORM_ENV:?Missing PLATFORM_ENV}" > .env
+          : "${PLATFORM_ENV:?Missing PLATFORM_ENV}"
+          env_file=$(mktemp "$RUNNER_TEMP/homelab.XXXXXXXX")
+          printf 'path=%s\n' "$env_file" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$PLATFORM_ENV" > "$env_file"
 
       - name: Ensure Docker network
         run: docker network create homelab-docker || true
 
       - name: Validate compose
+        env:
+          COMPOSE_ENV_FILES: ${{ steps.dotenv.outputs.path }}
         run: ./scripts/deploy.sh config --quiet
 
       - name: Log in to GHCR
@@ -54,8 +59,12 @@ jobs:
           password: ${{ secrets.GHCR_PAT }}
 
       - name: Deploy
+        env:
+          COMPOSE_ENV_FILES: ${{ steps.dotenv.outputs.path }}
         run: ./scripts/deploy.sh
 
-      - name: Remove deployment environment
-        if: always()
-        run: rm -f .env
+      - name: Remove temporary Compose variables
+        if: always() && steps.dotenv.outputs.path != ''
+        env:
+          ENV_FILE: ${{ steps.dotenv.outputs.path }}
+        run: rm -f -- "$ENV_FILE"
