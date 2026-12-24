@@ -1,10 +1,10 @@
 # Operate doco-cd
 
 Use [fresh installation](setup.md) for an empty VM. Run these commands on the
-homelab VM as root. On an existing manual install, [enable self-updates once](self-update.md).
-The controller polls two separate Compose projects on `main` every two minutes.
-It owns `homelab-controller` and deploys apps to `homelab-docker`. Bootstrap files
-and credentials stay under `/srv/stacks/doco-cd`.
+homelab VM as root. The controller polls two targets on `main` every two
+minutes. It manages itself as `homelab-controller` and the applications as
+`homelab-docker`. The VM stores credentials in `/srv/stacks/doco-cd` and
+a recovery checkout in `/srv/stacks/homelab-docker`.
 
 | Change | Where to make it | How it takes effect |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ docker ps -a --filter label=com.docker.compose.project=homelab-docker \
 ```
 
 Check the target (`production` or `controller`), the merged revision and the
-final job result. Run the block again after a handover to get the new ID.
+final job result. Run the block again after an update to get the new ID.
 A successful poll with no changes should leave container IDs stable.
 The n8n sandbox certificate job exits with code zero. The Beszel agent
 can take two minutes for its first health check. Verify web routes, login
@@ -58,12 +58,10 @@ ten-minute timeout. Check the failing service's health and logs before restartin
 
 ## Rotate credentials
 
-For an application token, create the replacement at the issuer first, update
-Bitwarden, verify the consumer and then revoke the old credential. Coordinate
-paired values. Existing PostgreSQL roles need a database password update.
-Initialization variables act on first boot. Follow the app's rekey process for
-encryption keys. Use [the probe](setup.md#verify-the-probe) on new installs
-to test automatic updates without rotating a production key.
+For an application token, issue a new value, update Bitwarden and check the
+next production poll. Verify the affected app before revoking the old token.
+Coordinate paired values. PostgreSQL passwords for existing roles must also
+change in the database. Follow each app's rekey procedure for encryption keys.
 
 For the controller, work in `/srv/stacks/doco-cd`. Use the
 [hidden prompts](setup.md#install-the-controller) to replace only the affected
@@ -76,10 +74,14 @@ using the reviewed production file in the separate VM checkout:
 (
   set -eu
   cd /srv/stacks/homelab-docker
+  test "$(git branch --show-current)" = main
+  test -z "$(git status --porcelain)"
   git pull --ff-only origin main
-  cd /srv/stacks/doco-cd
-  docker compose --env-file .env -f ../homelab-docker/deploy/compose.yaml config --quiet
-  docker compose --env-file .env -f ../homelab-docker/deploy/compose.yaml up -d --force-recreate doco-cd
+  export DOCKER_CONFIG=/srv/stacks/doco-cd/docker
+  REPO_URL=$(git remote get-url origin)
+  export REPO_URL
+  docker compose --env-file /dev/null -f deploy/compose.yaml config --quiet
+  docker compose --env-file /dev/null -f deploy/compose.yaml up -d --force-recreate doco-cd
 )
 ```
 
@@ -91,24 +93,21 @@ poll before revoking the original token.
 1. Review Renovate's tag and multi-platform digest in [deploy/compose.yaml](../deploy/compose.yaml).
    Check release notes and take a backup. Keep `homelab-controller`, service
    `doco-cd`, external `homelab-controller_data` and the credential paths stable.
-2. Merge to `main` after CI passes. The existing controller checks the
-   `controller` target on the next poll. The default self-update strategy starts
-   the new version alongside the old instance where possible. The health check
-   gates the handover. A fixed container name or host port prevents this strategy.
-3. [Check the active image](#check-a-deployment), health and both targets on
-   the next poll. No host pull, SSH deployment or cron job is needed. The
-   controller manifest keeps previous images for recovery. A failed release
-   needs a new commit to retry. Revert or fix the bad commit on `main`.
+2. Wait for CI and merge the PR. On its next poll, doco-cd starts a replacement
+   alongside the running controller when possible. The replacement must pass
+   its health check before it takes over. Leave host ports and `container_name`
+   unset so both containers can briefly run together.
+3. [Check the running image](#check-a-deployment), health and both targets.
+   If the update fails, check the logs and merge a fix or revert. doco-cd
+   needs a new commit to retry.
 
-The manual copy in `/srv/stacks/doco-cd` can become stale after the first
-upgrade. Use labels to identify the running service. The controller's health
-check verifies its process. Verify Bitwarden, polling and GHCR separately.
-See [upstream handover and failure handling](https://doco.cd/latest/Advanced/Self-Updating/).
+Verify Bitwarden, polling and GHCR separately. See [doco-cd self-updates](https://doco.cd/latest/Advanced/Self-Updating/)
+for health checks and failure handling.
 
 ## Pause and roll back
 
 Use [the status commands](#check-a-deployment) in the same shell first.
-Wait for any active handover to settle to one controller, then run
+Wait until one healthy controller remains after an update, then run
 `docker stop "$(controller_id)"` to pause polling. Existing apps keep running.
 
 - **Git** — revert the change through a PR. Check for incompatible database
@@ -128,14 +127,18 @@ the reviewed fixed revision:
 (
   set -eu
   cd /srv/stacks/homelab-docker
+  test "$(git branch --show-current)" = main
+  test -z "$(git status --porcelain)"
   git pull --ff-only origin main
-  cd /srv/stacks/doco-cd
+  export DOCKER_CONFIG=/srv/stacks/doco-cd/docker
+  REPO_URL=$(git remote get-url origin)
+  export REPO_URL
   docker volume inspect homelab-controller_data >/dev/null
-  docker compose --env-file .env -f ../homelab-docker/deploy/compose.yaml up -d doco-cd
+  docker compose --env-file /dev/null -f deploy/compose.yaml up -d doco-cd
 )
 ```
 
-Verify app health and data. Keep the controller volume, including its update
+Verify app health and data. Keep the controller volume with its update
 journal and app bind mounts. Never run a second production controller or prune
 volumes during recovery.
 

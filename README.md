@@ -5,7 +5,9 @@ A single Ubuntu VM runs the homelab. Every two minutes, doco-cd checks
 Docker socket. GitHub-hosted Actions validate pull requests and pushes to
 `main`. Deployment can start before post-merge checks finish.
 
-- [Enable self-updates on the existing VM](docs/self-update.md) once after merging.
+Self-updates are enabled from the first start. Merge a reviewed Renovate
+PR to upgrade doco-cd. It checks the replacement's health before switching.
+
 - [Set up a fresh VM](docs/setup.md) from an empty disk or a backup.
 - [Operate doco-cd](docs/doco-cd.md) to check a deployment, rotate secrets,
   upgrade the controller or roll back.
@@ -18,7 +20,6 @@ Docker socket. GitHub-hosted Actions validate pull requests and pushes to
 | [Production manifest](.doco-cd.production.yml) | Ordered Compose files for the `homelab-docker` project and its Bitwarden project path |
 | [Root Compose](docker-compose.yml), [apps](apps/), [Caddyfile](proxy/Caddyfile) | Shared infrastructure, service definitions, routes and versioned config |
 | [Controller target](.doco-cd.controller.yml) | Manages [doco-cd](deploy/compose.yaml) as the separate `homelab-controller` project. Renovate proposes upgrades through PRs |
-| [Probe](.doco-cd.probe.yml) | Disposable first-install check for secret updates |
 | [Key reference](.env.example) | Application variable names and sample values. Live credentials belong in Bitwarden |
 | VM data disks and Docker named volumes | Databases, keys and application state |
 
@@ -29,6 +30,6 @@ the production manifest, keeping `docker-compose.yml` first. Relative paths
 resolve from the repo root. Keep writable application data outside Git.
 
 Run `./scripts/validate.rb` with Ruby and the Docker Compose plugin installed.
-It renders the controller, probe and merged production configuration with dummy
-values. CI also checks image manifests. Review the PR and wait for validation
+It checks the controller and merged app stack with placeholder values.
+CI also checks image manifests. Review the PR and wait for validation
 before merging. Verify the deployment in the [controller logs](docs/doco-cd.md#check-a-deployment).
