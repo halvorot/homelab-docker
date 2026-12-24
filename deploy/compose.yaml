@@ -8,8 +8,6 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
-      GIT_ACCESS_TOKEN_FILE: /run/secrets/github
-      GIT_AUTH_DOMAINS: "- domains: [github.com]"
       SECRET_PROVIDER: bitwarden_sm
       SECRET_PROVIDER_API_URL: ${BITWARDEN_URL:-https://vault.bitwarden.eu}/api
       SECRET_PROVIDER_IDENTITY_URL: ${BITWARDEN_URL:-https://vault.bitwarden.eu}/identity
@@ -24,12 +22,9 @@ services:
       - data:/data
       - ./docker/config.json:/root/.docker/config.json:ro
     secrets:
-      - github
       - bitwarden
 
 secrets:
-  github:
-    file: ./credentials/github
   bitwarden:
     file: ./credentials/bitwarden
 

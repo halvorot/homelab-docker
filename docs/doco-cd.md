@@ -1,281 +1,186 @@
-# Move the homelab to doco-cd
+# Operate doco-cd
 
-Run host commands on the Ubuntu VM over Tailscale SSH. The first production
-deployment needs a maintenance window. The probe can run alongside the runner.
+Use [fresh installation](setup.md) for an empty VM. Run these commands on the
+homelab VM as root. The installed controller lives at `/srv/stacks/doco-cd`.
+It manages the separate `homelab-docker` Compose project from `main`.
 
-## 1. Preserve the current deployment
+| Change | Where to make it | How it takes effect |
+| --- | --- | --- |
+| App image, settings, route or tracked mount | Reviewed PR to `main` | doco-cd polls Git every two minutes |
+| Application secret | Edit the existing key in Bitwarden EU | The next poll compares resolved values and redeploys affected services |
+| Controller image or settings | Review [controller Compose](../deploy/compose.yaml) in Git and update the installed copy | Recreate the controller on the VM |
+| Machine token or registry login | Protected files under the controller directory | Recreate the controller after replacing the credential |
 
-- Keep the runner, `PLATFORM_ENV` and `GHCR_PAT` available for rollback.
-  GitHub hides saved secret values. Use your original production dotenv or
-  a verified private copy from the last successful runner checkout. Back it up
-  outside the runner workspace with mode 600 before another checkout.
-- Record the last successful deployment SHA. Back up the databases, /srv/data,
-  /var/lib/better-stack and Docker named volumes. Check the current mounts
-  for local files missing from Git. In particular, compare Homepage's config
-  and images with the tracked files. Save any runtime-only files you need
-  before the runner checkout is replaced. Relative mounts
-  switch to doco-cd's revision directory. Keep persistent state outside it.
-- Verify the existing project label is `homelab-docker` and record volume names.
-  Stop here if the project differs. A different project can create empty volumes.
+## Check a deployment
 
 ```bash
-docker inspect caddy --format '{{index .Config.Labels "com.docker.compose.project"}}'
-docker volume ls --filter label=com.docker.compose.project=homelab-docker
-docker network inspect homelab-docker --format '{{.Name}}'
-docker ps -a --filter label=com.docker.compose.project=homelab-docker --format '{{.Names}}'
-```
-
-## 2. Populate Bitwarden Secrets Manager
-
-1. Select your region when registering. For EU use https://vault.bitwarden.eu.
-   Create or open the organization and the `homelab-docker` project.
-2. Create one secret per required production variable, preserving the exact
-   uppercase key and effective value. Remove dotenv quoting and escapes as
-   appropriate. Keep all existing passwords, keys and paired tokens intact.
-   Dawarich settings live in [Compose](../apps/dawarich/compose.yaml).
-   Store only `DAWARICH_POSTGRES_PASSWORD` and `DAWARICH_SECRET_KEY_BASE`
-   for Dawarich in Bitwarden.
-   Keep unrelated backup credentials and Hermes' own /srv/data/hermes/.env
-   separate. Use unique keys. Add a temporary `DOCO_PROBE` with value `one`.
-3. Create a machine account named `doco-cd`. Give it **Can read** only on
-   this project. Generate an access token and save it privately for step 4.
-4. Both [probe](../.doco-cd.probe.yml) and [production](../.doco-cd.production.yml)
-   use the same Bitwarden EU project. The project path contains only public identifiers.
-
-In a trusted checkout with the production dotenv, list consumed key names only.
-Compare them with Bitwarden before cutover. Compose defaults cover optional
-variables. Check any values that differ from those defaults.
-
-```bash
-./scripts/deploy.sh config --quiet
-./scripts/deploy.sh config --variables | awk -F '[=[:space:]]+' '$1 ~ /^[A-Z][A-Z0-9_]*$/ && $1 != "NAME" {print $1}' | sort -u
-```
-
-The runner checkout may contain a stale dotenv. Verify credentials against
-the current production source. Never paste a production dotenv into chat or CI logs.
-
-## 3. Merge and prepare GitHub
-
-Review the migration, run PR validation and merge to main. This makes the
-old deploy workflow manual-only. Wait for any in-flight runner job to finish.
-Require passing validation before merging future changes. Polling follows
-main directly, independently of the post-merge Actions run.
-
-Create a [fine-grained GitHub PAT](https://github.com/settings/personal-access-tokens/new?name=doco-cd%20homelab-docker&contents=read&expires_in=90).
-Choose the repository owner, **Only select repositories** → `homelab-docker`
-and **Contents → Read-only**. Schedule renewal before expiry.
-For private GHCR packages use a classic PAT with read:packages
-and package read access. Use a separate pull credential from the fallback
-runner so you can revoke the old one later.
-
-## 4. Install the controller on the VM
-
-Run these commands in Bash as root on the VM. Keep the controller separate
-from the self-hosted runner and the managed stack. The controller has Docker
-socket access, so restrict write access to main.
-
-### Check the VM and clone main
-
-Start from a fresh /srv/stacks directory. Paste the HTTPS clone URL from
-GitHub → Code when prompted. Enter your GitHub username at Git's prompt
-and the **fine-grained PAT** at the password prompt. Keep credentials out of
-the URL. Run each block separately and stop on any error.
-
-```bash
-docker compose version
-docker network inspect homelab-docker --format '{{.Name}}'
-mkdir -p /srv/stacks
-cd /srv/stacks
-```
-
-```bash
-read -rp 'Repository HTTPS clone URL: ' repo_url
-git -c credential.helper= clone --branch main "$repo_url" homelab-docker
-```
-
-Check the three deployment files are on main before starting. If you cloned
-before the merge, update that checkout with `git -c credential.helper= pull --ff-only origin main`.
-
-```bash
-cd /srv/stacks/homelab-docker
-git ls-files --error-unmatch deploy/compose.yaml .doco-cd.probe.yml .doco-cd.production.yml
-```
-
-### Prepare the controller
-
-The following first-install commands create a separate controller directory
-with a two-minute poll targeting only the probe. The controller defaults to
-Bitwarden EU. The checkout's application dotenv is separate.
-
-```bash
-cd /srv/stacks/homelab-docker
-repo_url=$(git remote get-url origin)
-install -d -m 700 /srv/stacks/doco-cd
-install -m 600 deploy/compose.yaml /srv/stacks/doco-cd/compose.yaml
 cd /srv/stacks/doco-cd
-umask 077
-mkdir -p credentials docker
-printf 'REPO_URL=%s\nPOLL_TARGET=probe\n' "$repo_url" > .env
+docker compose ps
+docker compose logs --since=15m --tail=60 doco-cd
+docker ps -a --filter label=com.docker.compose.project=homelab-docker \
+  --format 'table {{.Names}}\t{{.Status}}'
 ```
 
-### Save credentials
+Check `target=production`, the merged revision and the final job result.
+A successful poll with no changes should leave container IDs stable.
+The n8n sandbox certificate job exits with code zero. The Beszel agent
+can take two minutes for its first health check. Verify web routes, login
+and existing data in the affected apps. Redact sensitive output before sharing.
 
-Keep the controller's startup credentials on the VM under `/srv/stacks/doco-cd`.
-The controller needs them before it can fetch application secrets from Bitwarden.
+For a private image pull failure, check the exact image and tag using
+`docker --config /srv/stacks/doco-cd/docker manifest inspect IMAGE >/dev/null`.
+For interpolation failures compare key names with [the variable list](setup.md#secrets)
+and check project read access. A release can take up to the production manifest's
+ten-minute timeout. Check the failing service's health and logs before restarting it.
 
-| Credential | File relative to the controller directory |
-| --- | --- |
-| Fine-grained GitHub PAT (Contents read) | `credentials/github` |
-| Bitwarden machine account token (project read) | `credentials/bitwarden` |
-| Classic GitHub PAT (read:packages) | `docker/config.json`, created by Docker login |
+## Change an app
 
-Run this block in the controller directory. At the hidden prompts paste the
-Bitwarden machine token followed by the same fine-grained GitHub PAT used
-for cloning. The function keeps both tokens out of shell history.
+1. Open a PR. Update [the production manifest](../.doco-cd.production.yml)
+   when adding or removing a Compose file. Keep the root file first.
+2. Review image tags, host mounts, required secrets, shared networks, data
+   migrations and Caddy routes. Add any new Bitwarden keys **before** merging.
+   Use `${KEY:?Set KEY}` for required credentials, and add the name to
+   [the key template](../.env.example) with a non-secret example.
+3. Wait for GitHub-hosted validation. Merge and check the next poll.
+   The VM watches `main` directly. A push to a feature branch alone leaves
+   production running the current revision.
+4. When retiring a service, remove its routes and dependencies. Production
+   keeps orphans by design. Review the retired container's labels and mounts,
+   then stop and remove only that container after preserving any needed data.
+   Keep its volumes through the rollback window.
+
+Controller settings are copied at install. Updating `deploy/compose.yaml` in Git
+does not upgrade the running controller. A change to an app image tag in an
+app's Compose file does deploy through Git.
+
+## Rotate credentials
+
+For an application token, create the replacement at the issuer first, update
+Bitwarden, verify the consumer and then revoke the old credential. Coordinate
+paired values. Existing PostgreSQL roles need a database password update.
+Initialization variables act on first boot. Follow the app's rekey process for
+encryption keys. Use [the probe](setup.md#verify-the-probe) on new installs
+to test automatic updates without rotating a production key.
+
+For the controller, work in `/srv/stacks/doco-cd`. Use the
+[hidden prompts](setup.md#install-the-controller) to replace only the affected
+file. Root owns `credentials/bitwarden` and `docker/config.json` with mode 600.
+Use the dedicated Docker config directory for GHCR. Verify the new login,
+then run `docker compose up -d --force-recreate` and check the next poll.
+Keep a separate recovery copy of the bootstrap credentials in secure storage.
+
+## Upgrade the controller
+
+Review the new version and controller diff. Preserve the installed project
+name, volume, secrets and production target. The following assumes the separate
+checkout is clean and tracks `main`. A brief controller restart pauses polling
+while existing apps keep running.
 
 ```bash
-save_token() {
-  local token
-  read -rsp "$1: " token || return 1
-  printf '\n'
-  [ -n "$token" ] || return 1
-  printf '%s' "$token" > "$2" && chmod 600 "$2"
-}
-save_token 'Bitwarden machine token' credentials/bitwarden &&
-  save_token 'GitHub Contents read PAT' credentials/github
+cd /srv/stacks/homelab-docker
+git pull --ff-only origin main
+cd /srv/stacks/doco-cd
+diff -u compose.yaml ../homelab-docker/deploy/compose.yaml
 ```
 
-At Docker's password prompt paste the **classic GHCR PAT** with read:packages.
+A diff exits 1 when files differ. Review it before applying this block.
 
 ```bash
-read -rp 'GitHub username: ' gh_user
-docker --config "$PWD/docker" login ghcr.io -u "$gh_user"
-```
-
-Verify the registry login can pull your images before the maintenance window.
-This reads the image names from the checkout and checks registry manifests
-without starting any services. If a pull fails, check the package's access
-settings and token scope.
-
-```bash
-chmod 600 docker/config.json
-test -s credentials/github && test -s credentials/bitwarden && test -s docker/config.json
 (
   set -eu
-  for image in $(awk '$1 == "image:" && $2 ~ /^ghcr.io\// {print $2}' /srv/stacks/homelab-docker/apps/*/compose.yaml); do
-    echo "Checking $image"
-    docker --config "$PWD/docker" manifest inspect "$image" >/dev/null
-  done
+  cd /srv/stacks/doco-cd
+  backup=$(mktemp ./compose.previous.XXXXXXXX)
+  cp -p compose.yaml "$backup"
+  printf 'Previous controller: %s\n' "$backup"
+  install -m 600 ../homelab-docker/deploy/compose.yaml compose.yaml
+  docker compose config --quiet
+  docker compose config | grep -F 'target: production' >/dev/null
+  docker compose pull
+  docker compose up -d
+  docker compose logs --tail=30 doco-cd
 )
 ```
 
-### Start the probe
+To roll back the controller, restore the saved file to `compose.yaml` and
+run `docker compose up -d` from this directory. Keep the controller data volume
+and its credentials. The controller can self-update only after a separate
+[managed takeover](https://doco.cd/latest/Advanced/Self-Updating/).
 
-Confirm Bitwarden has `DOCO_PROBE=one` and the machine account can read
-the project. Check the controller starts successfully.
+## Pause and roll back
 
-```bash
-cd /srv/stacks/doco-cd
-docker compose config --quiet && docker compose up -d
-docker compose logs --tail=60 doco-cd
-```
+To stop automatic changes during an incident, use `docker compose stop doco-cd`
+from `/srv/stacks/doco-cd`. Existing application containers keep running.
 
-The three bootstrap credentials stay on the VM. After changing them, recreate
-the controller with `docker compose up -d --force-recreate` from this directory.
+- **Git** — revert the offending change through a PR. Verify the fix is on
+  `main` before restarting polling. Check for incompatible database migrations
+  before deploying an older image.
+- **Bitwarden** — restore the known-good value together with the issuing
+  service or database. A Git revert cannot reverse a Bitwarden edit.
+- **Controller** — restore the previous Compose file or credentials as above.
 
-## 5. Prove rotation before downtime
+Resume with `docker compose up -d` in the controller directory. Check the
+deployment and app data. Avoid a second deployer, volume pruning or removing
+the controller's data volume. The running stack can depend on its bind mounts.
 
-Check the probe after one poll. Change only DOCO_PROBE in Bitwarden to
-`two`. Wait up to two minutes plus deployment time and repeat the commands.
-Expect a new container ID and the new marker on the same Git commit.
-Inspect only this disposable marker. Resolve any errors before continuing.
+## Backups and recovery
 
-```bash
-probe=$(docker ps -q --filter label=com.docker.compose.project=homelab-probe)
-docker inspect --format '{{.Id}}' "$probe"
-docker exec "$probe" printenv PROBE
-```
+Keep an encrypted backup off the VM and test a restore in isolation. Record
+the deployed SHA and image versions. Back up before database upgrades.
 
-## 6. Cut over
+- Include all VM data disks, `/srv/data`, `/var/lib/better-stack` and Docker
+  named volumes. Include Beszel and Dockhand state and the controller's data.
+  Take consistent PostgreSQL dumps for n8n and Dawarich or quiesce writes
+  before a disk backup. Preserve ownership and the n8n encryption material.
+- Back up `/srv/stacks/doco-cd` securely. Preserve the matching Bitwarden
+  secrets, Hermes credentials and local app settings. Git stores the desired
+  application config. Runtime writes inside a [revision directory](https://doco.cd/latest/Reference/Artifact-Storage/)
+  can disappear on the next deployment.
+- For a full VM restore, isolate the restored host before boot. Stop its
+  controller and tunnel before allowing outbound access. Verify mounts,
+  databases, keys and volumes. Run only one production controller and tunnel
+  during switchover. For a new VM with restored app data, follow
+  [setup](setup.md#prepare-storage) and restore state before production.
 
-Confirm no pending changes to main. Keep SSH open through Tailscale.
-Stop polling and remove the disposable probe first.
+## Retire the private runner
 
-```bash
-cd /srv/stacks/doco-cd
-docker compose down
-DOCO_PROBE=cleanup docker compose -p homelab-probe -f /srv/stacks/homelab-docker/deploy/probe.yaml down
-```
+Run once after the migration. Keep the runner stopped and idle until cleanup
+is complete. Verify a successful production poll, a Bitwarden-only update
+and a Git deployment. Confirm no other repositories or jobs need this runner.
 
-Remove DOCO_PROBE from Bitwarden. Inspect the current application file list
-and working directory from the runner. Verify every file still exists and
-the list matches the successful deployment. Save the file list for rollback.
-The existing containers need recreation under doco-cd ownership. The following
-`down` keeps named volumes and the external network. Never add `-v` or prune.
+1. After merging the cleanup, check the deployed site and the next production
+   poll. Expect `healthy` with an empty label. Confirm no deployments are queued.
 
-```bash
-old_files=$(docker inspect caddy --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')
-old_dir=$(docker inspect caddy --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')
-printf '%s\n' "$old_dir" "$old_files"
-```
+   ```bash
+   docker inspect winelottery --format '{{.State.Health.Status}} {{index .Config.Labels "homelab.deploy-test"}}'
+   ```
 
-Use the protected production dotenv from step 1. Replace its path below.
-Check the service list before running the shutdown command.
+2. Check that no container still mounts the old workspace. Inspect stopped
+   containers too. If a path is printed or Docker reports an error, resolve
+   that before deleting files. Adjust the path for a nonstandard installation.
 
-```bash
-export COMPOSE_FILE="$old_files" COMPOSE_PATH_SEPARATOR=,
-docker compose --project-directory "$old_dir" --env-file /path/to/production.env -p homelab-docker config --services
-docker compose --project-directory "$old_dir" --env-file /path/to/production.env -p homelab-docker down --timeout 60
-unset COMPOSE_FILE COMPOSE_PATH_SEPARATOR
-```
+   ```bash
+   (
+     set -eo pipefail
+     docker ps -aq | xargs -r docker inspect --type container \
+       --format '{{range .Mounts}}{{println $.Name .Source}}{{end}}' \
+       | awk 'index($0, "/actions-runner/") {print}'
+   )
+   systemctl list-unit-files 'actions.runner.*'
+   ```
 
-After successful shutdown, enable production.
-
-```bash
-cd /srv/stacks/doco-cd
-sed -i 's/^POLL_TARGET=probe$/POLL_TARGET=production/' .env
-docker compose up -d --force-recreate
-docker compose logs -f --tail=80 doco-cd
-```
-
-## 7. Verify and retire the runner
-
-```bash
-docker ps -a --filter label=com.docker.compose.project=homelab-docker --format 'table {{.Names}}\t{{.Status}}'
-docker inspect caddy hermes homepage --format '{{.Name}} {{range .Mounts}}{{.Source}} -> {{.Destination}} {{end}}'
-```
-
-Check Caddy routes, Cloudflare Tunnel, Homepage, Hermes managed config,
-n8n workflows, Dawarich history, and existing named volume contents.
-Check any exited initialization jobs for a zero exit code. Check the next
-poll skips an unchanged deployment. Verify a Git change through a reviewed PR.
-
-Once satisfied, retire the manual deploy workflow and dedicated runner,
-remove the old runner workspace dotenv, delete the GitHub production secrets
-and revoke the old package token after checking for other consumers.
-The controller copy in /srv/stacks/doco-cd is managed separately. To upgrade,
-review and copy the updated deploy/compose.yaml there and run `docker compose up -d`.
-
-## Rollback
-
-Stop the controller first. If it created production containers, use the
-same project-scoped shutdown procedure with the current Compose paths and
-matching dotenv. Keep the controller data volume for its bind mounts.
-Restore the last good values and run the manual deploy workflow on the
-migration branch with the working application configuration. Verify services
-and data before resuming traffic. Restore backups if an app migrated its data
-incompatibly. Keep one deployer active at a time.
-
-## Later rotations
-
-Edit a project secret in place. Every two minutes doco-cd checks Git and
-Bitwarden. Compose recreates services whose resolved configuration changed.
-Coordinate paired credential changes with the issuer and consumers.
-For existing PostgreSQL databases, change the role password in PostgreSQL
-as part of the rotation. Preserve encryption keys until the app's rekey
-procedure is complete. Updating an initial password may only affect new installs.
-
-[Bitwarden provider](https://doco.cd/latest/External-Secrets/Bitwarden-Secrets-Manager/) ·
-[Polling](https://doco.cd/latest/Poll-Settings/) ·
-[Bind mounts](https://doco.cd/latest/Reference/Artifact-Storage/) ·
-[Registry authentication](https://doco.cd/latest/Advanced/Container-Registry-Authentication/)
+3. In the dedicated runner's installation directory, check `sudo ./svc.sh status`.
+   If installed as a service, stop it if running and use `sudo ./svc.sh uninstall`.
+   In the repo's **Settings → Actions → Runners**, select that runner and choose
+   **Remove**. Run GitHub's temporary removal command as the original runner
+   user in its install directory. Verify it disappears from the runner list
+   and systemd. [GitHub removal guide](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners)
+4. Review repository and `production` environment secrets. Retire `PLATFORM_ENV`
+   and the runner's `GHCR_PAT` after verifying the backup and that nothing
+   else uses them. Revoke any unused clone PAT and the old registry token only
+   if distinct from the VM's live package credential. Keep the VM's registry
+   login and Bitwarden machine token. CI uses GitHub's job token.
+5. Remove the retired runner's private workspace, cached checkout credentials
+   and dedicated service account after checking for other uses. Delete any remaining
+   `DOCO_PROBE` in Bitwarden once the probe is gone. Keep the probe files in
+   Git for future installs. Preserve `/srv/stacks/doco-cd`, the independent
+   checkout, live mounts, the external network and Docker volumes.

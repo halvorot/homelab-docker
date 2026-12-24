@@ -1,22 +1,34 @@
 # homelab-docker
 
-Docker Compose stack for a Proxmox VM, with Caddy, Cloudflare Tunnel, and deployment through doco-cd and Bitwarden Secrets Manager.
+A single Ubuntu VM runs the homelab. Every two minutes, doco-cd checks
+`main` and Bitwarden Secrets Manager EU. It applies changes through the local
+Docker socket. GitHub-hosted Actions validate pull requests and pushes to
+`main`. Deployment can start before post-merge checks finish.
 
-- [Setup runbook](docs/setup.md) for provisioning, configuration, and deployment.
-- [Environment template](.env.example) for shared and app variables.
-- [Apps](apps/) for Compose files and service-specific instructions where needed.
+- [Set up a fresh VM](docs/setup.md) from an empty disk or a backup.
+- [Operate doco-cd](docs/doco-cd.md) to check a deployment, rotate secrets,
+  upgrade the controller or roll back.
+- [Retire the private runner](docs/doco-cd.md#retire-the-private-runner)
+  after verifying the migration.
 
-Validate Compose configuration with `./scripts/deploy.sh config --quiet`.
-Follow the [migration guide](docs/doco-cd.md) to switch from the runner. GitHub Actions validates changes. Once enabled, doco-cd polls `main` and Bitwarden every two minutes.
+## What lives where
 
-## Repository layout
+| Location | Purpose |
+| --- | --- |
+| [Production manifest](.doco-cd.production.yml) | Ordered Compose files for the `homelab-docker` project and its Bitwarden project path |
+| [Root Compose](docker-compose.yml), [apps](apps/), [Caddyfile](proxy/Caddyfile) | Shared infrastructure, service definitions, routes and versioned config |
+| [Controller](deploy/compose.yaml) | Installed separately at `/srv/stacks/doco-cd` on the VM |
+| [Probe](.doco-cd.probe.yml) | Disposable first-install check for secret updates |
+| [Key reference](.env.example) | Application variable names and sample values. Live credentials belong in Bitwarden |
+| VM data disks and Docker named volumes | Databases, keys and application state |
 
-- `docker-compose.yml` defines shared infrastructure. Each app lives under
-  `apps/<service>/`. Resolve relative bind mounts from the repository root.
-- [Production](.doco-cd.production.yml) deploys the files as one
-  `homelab-docker` project. When adding an app, list it in the same order in
-  [the validation and fallback script](scripts/deploy.sh). CI checks the order.
-- [Controller](deploy/compose.yaml) runs separately on the VM.
-  [Probe](.doco-cd.probe.yml) tests secret rotation during migration.
-- Keep persistent data in host data directories or named volumes. Store
-  config in Git and application credentials in Bitwarden.
+## Make a change
+
+Edit the relevant app or shared config on a branch. Add new app Compose files to
+the production manifest, keeping `docker-compose.yml` first. Relative paths
+resolve from the repo root. Keep writable application data outside Git.
+
+Run `./scripts/validate.rb` with Ruby and the Docker Compose plugin installed.
+It renders the controller, probe and merged production configuration with dummy
+values. CI also checks image manifests. Review the PR and wait for validation
+before merging. Verify the deployment in the [controller logs](docs/doco-cd.md#check-a-deployment).
