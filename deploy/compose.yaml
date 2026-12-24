@@ -2,7 +2,7 @@ name: homelab-controller
 
 services:
   doco-cd:
-    image: ghcr.io/kimdre/doco-cd:0.144.0
+    image: ghcr.io/kimdre/doco-cd:0.145.0
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt:
