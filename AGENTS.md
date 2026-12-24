@@ -9,7 +9,7 @@ Root `docker-compose.yml` defines shared infra: `caddy` and `cloudflared`. App C
 The Homelab runs on my homelab server, not on the development machine.
 Do not try to run docker commands on the development machine to interact with the homelab.
 
-- `./scripts/deploy.sh config --quiet`: validate all compose files exactly as CI does.
+- `./scripts/validate.rb`: validate all compose files exactly as CI does.
 
 ## Coding Style & Naming Conventions
 
@@ -17,13 +17,17 @@ Keep YAML and shell changes small and readable. Match existing formatting. Comme
 
 ## Testing Guidelines
 
-There is no separate unit-test suite in this repo. The required validation step is `./scripts/deploy.sh config --quiet`; run it before opening a PR. Keep checks deterministic and avoid editing live data or services while testing.
+There is no separate unit-test suite in this repo. The required validation step is `./scripts/validate.rb`; run it before opening a PR. Keep checks deterministic and avoid editing live data or services while testing.
 
 ## Deployment
 
-Homelab is deployed via GitHub Actions and a self-hosted runner on my Homelab Server.
-Repo is designed to be in a simplified GitOps style with a strong preference for declarative configuration.
+GitHub-hosted Actions validate changes. The VM's separate doco-cd controller
+polls main and Bitwarden every two minutes. Keep deployments declarative.
+Add production Compose files to `.doco-cd.production.yml` in merge order.
+Review [the operations guide](docs/doco-cd.md) before touching the controller.
 
 ## Security & Config Tips
 
-Never commit `.env` or secrets. Treat `PLATFORM_ENV` and `GHCR_PAT` as sensitive. Review image tags, exposed ports, and volume mounts carefully. Prefer validating compose changes locally before pushing to `main`, since pushes trigger the self-hosted deploy workflow.
+Keep secrets, local dotenv files and registry credentials out of Git. Use
+`.env.example` for Bitwarden key names. Review image tags, published ports
+and mounts before merging. A merge to main can deploy on the next poll.

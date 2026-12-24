@@ -32,7 +32,7 @@ sudo mkdir -m 0700 /srv/data/hermes
 
 Generate a secret with `openssl rand -hex 32` and set `HERMES_SEARXNG_SECRET`
 in the deployment configuration. See the
-[shared setup runbook](../../docs/setup.md#8-secrets).
+[shared setup runbook](../../docs/setup.md#secrets).
 
 Create a [Nous account](https://portal.nousresearch.com/) for Webapp sign-in.
 The setup below uses a ChatGPT/Codex subscription for inference.

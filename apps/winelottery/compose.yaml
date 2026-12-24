@@ -3,8 +3,6 @@ services:
     container_name: winelottery
     image: ghcr.io/halvorot/wine-lottery-website:20261111174146
     restart: unless-stopped
-    labels:
-      homelab.deploy-test: "git-1"
     networks:
       - homelab-docker
     healthcheck:
