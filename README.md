@@ -32,4 +32,5 @@ resolve from the repo root. Keep writable application data outside Git.
 Run `./scripts/validate.rb` with Ruby and the Docker Compose plugin installed.
 It checks the controller and merged app stack with placeholder values.
 CI also checks image manifests. Review the PR and wait for validation
-before merging. Verify the deployment in the [controller logs](docs/doco-cd.md#check-a-deployment).
+before merging. [Check the deployment](docs/doco-cd.md#check-a-deployment)
+on the merged commit in GitHub and use the controller logs to troubleshoot.
