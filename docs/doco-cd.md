@@ -15,6 +15,12 @@ a recovery checkout in `/srv/stacks/homelab-docker`.
 
 ## Check a deployment
 
+On GitHub, open **Commits** on `main` and click the status icon beside the
+merged commit. doco-cd reports deployment progress and results under
+`doco-cd/production/homelab-docker` or `doco-cd/controller/homelab-controller`.
+These statuses appear after merge when a deployment is needed. Use the logs
+below to verify polling or investigate a missing status.
+
 ```bash
 controller_id() {
   docker ps -q --filter label=com.docker.compose.project=homelab-controller \
@@ -65,9 +71,10 @@ change in the database. Follow each app's rekey procedure for encryption keys.
 
 For the controller, work in `/srv/stacks/doco-cd`. Use the
 [hidden prompts](setup.md#install-the-controller) to replace only the affected
-file. Root owns `credentials/bitwarden` and `docker/config.json` with mode 600.
-The two host files are mounted read-only by absolute path. A registry login
-can replace its file on disk. Verify the new login and refresh the mounts
+file. Root owns `credentials/bitwarden`, `credentials/github` and
+`docker/config.json` with mode 600. All three files are mounted read-only
+by absolute path. A registry login can replace its file on disk.
+Verify the new login and refresh the mounts
 using the reviewed production file in the separate VM checkout:
 
 ```bash

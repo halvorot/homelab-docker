@@ -15,6 +15,11 @@ services:
       retries: 3
     environment:
       SELF_UPDATE_ENABLED: "true"
+      GIT_COMMIT_STATUS: "true"
+      GIT_ACCESS_TOKEN_FILE: /run/secrets/github
+      GIT_AUTH_DOMAINS: |
+        - domains:
+            - github.com
       SECRET_PROVIDER: bitwarden_sm
       SECRET_PROVIDER_API_URL: ${BITWARDEN_URL:-https://vault.bitwarden.eu}/api
       SECRET_PROVIDER_IDENTITY_URL: ${BITWARDEN_URL:-https://vault.bitwarden.eu}/identity
@@ -31,6 +36,12 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - data:/data
+      - type: bind
+        source: /srv/stacks/doco-cd/credentials/github
+        target: /run/secrets/github
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: /srv/stacks/doco-cd/docker/config.json
         target: /root/.docker/config.json

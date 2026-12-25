@@ -104,7 +104,7 @@ deploys the apps. The [controller target](../.doco-cd.controller.yml) keeps
 [doco-cd itself](../deploy/compose.yaml) up to date. Use the same public HTTPS
 clone URL for the controller target and the VM checkout.
 
-Keep the two credentials in a root-only directory outside the Git checkout.
+Keep controller credentials in a root-only directory outside the Git checkout.
 
 ```bash
 (
@@ -118,19 +118,22 @@ cd /srv/stacks/doco-cd
 ```
 
 If the directory already exists, stop and inspect the existing controller.
-Enter the Bitwarden **machine account access token** at the hidden prompt.
-Store only the token in the file. The controller needs it before it can
+Create a [fine-grained GitHub PAT](https://github.com/settings/personal-access-tokens)
+limited to `homelab-docker`. Grant **Contents: Read-only** for polling and
+**Commit statuses: Read and write** for [deployment results](doco-cd.md#check-a-deployment).
+The controller also needs a Bitwarden **machine account access token** to
 read [Bitwarden Secrets Manager](https://doco.cd/latest/External-Secrets/Bitwarden-Secrets-Manager/).
 
 ```bash
-save_bitwarden_token() {
+save_token() {
   local token
-  read -rsp 'Bitwarden machine token: ' token || return 1
+  read -rsp "$1: " token || return 1
   printf '\n'
   [ -n "$token" ] || return 1
-  printf '%s' "$token" > credentials/bitwarden && chmod 600 credentials/bitwarden
+  (umask 077 && printf '%s' "$token" > "credentials/$2" && chmod 600 "credentials/$2")
 }
-save_bitwarden_token
+save_token 'Bitwarden machine token' bitwarden
+save_token 'GitHub repo token' github
 ```
 
 For private GHCR packages use a [classic PAT with read:packages](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
@@ -154,7 +157,9 @@ on a fresh VM. Stop if a production stack or controller already exists.
 (
   set -euo pipefail
   cd /srv/stacks/doco-cd
-  test -s credentials/bitwarden && test -s docker/config.json || exit 1
+  test -s credentials/bitwarden
+  test -s credentials/github
+  test -s docker/config.json
   chmod 600 docker/config.json
   export DOCKER_CONFIG="$PWD/docker"
   cd /srv/stacks/homelab-docker
