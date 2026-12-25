@@ -183,8 +183,9 @@ on a fresh VM. Stop if a production stack or controller already exists.
 
 [Check both targets](doco-cd.md#check-a-deployment). Expect one healthy
 controller and successful `production` and `controller` polls. The app stack
-can take up to ten minutes to start. Confirm that the next unchanged poll
-leaves the controller ID stable.
+can take up to ten minutes to start. On GitHub, check the deployed commit on
+`main` for a successful `doco-cd/production/homelab-docker` status. Confirm
+that the next unchanged poll leaves the controller ID stable.
 
 ## Finish app setup
 
