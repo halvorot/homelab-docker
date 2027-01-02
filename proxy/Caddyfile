@@ -54,9 +54,7 @@ http://9router.halvorteigen.no {
 http://dawarich.halvorteigen.no, http://timeline.halvorteigen.no {
 	reverse_proxy http://dawarich_app:3000 {
 		header_up Host {host}
-		header_up X-Forwarded-Host {host}
 		header_up X-Forwarded-Proto https
-		header_up X-Forwarded-For {remote_host}
 	}
 }
 

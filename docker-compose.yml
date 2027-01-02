@@ -5,7 +5,11 @@ services:
     container_name: caddy
     image: caddy:2.11-alpine
     restart: unless-stopped
-    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile --watch
+    command: caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    labels:
+      # doco-cd updates this read-only live file in place, then Caddy reloads on SIGUSR1.
+      cd.doco.deployment.recreate.ignore: "{bindMounts: [/etc/caddy/Caddyfile]}"
+      cd.doco.deployment.recreate.ignore.signal: SIGUSR1
     volumes:
       - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
       - /srv/data/caddy/data:/data
