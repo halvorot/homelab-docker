@@ -96,9 +96,9 @@ See [Caddy run and reload](https://caddyserver.com/docs/command-line#caddy-run).
   a new data directory; recreating the service is not a substitute for a
   database migration.
 
-The PR check validates the actual Caddyfile using the configured Caddy image
-and tests its signal-driven reload against an isolated temporary config. After
-merging, check the production deployment and run:
+For Caddyfile changes, use `caddy validate --config proxy/Caddyfile --adapter caddyfile`
+with the deployed Caddy version if you want to check the proposal locally.
+After merging, check the production deployment and run:
 
 ```bash
 docker inspect --format '{{.Id}} {{.State.Health.Status}}' caddy

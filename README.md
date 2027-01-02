@@ -30,9 +30,7 @@ the production manifest, keeping `docker-compose.yml` first. Relative paths
 resolve from the repo root. Keep writable application data outside Git.
 
 Run `./scripts/validate.rb` with Ruby and the Docker Compose plugin installed.
-It checks the controller and merged app stack with placeholder values, validates
-Caddy's configuration and exercises its reload signal in isolation. See
-[versioned configuration reloads](docs/doco-cd.md#reload-versioned-configuration).
-CI also checks image manifests. Review the PR and wait for validation before
-merging. [Check the deployment](docs/doco-cd.md#check-a-deployment)
+It checks the controller and merged app stack with placeholder values.
+CI also checks image manifests. Review the PR and wait for validation
+before merging. [Check the deployment](docs/doco-cd.md#check-a-deployment)
 on the merged commit in GitHub and use the controller logs to troubleshoot.
