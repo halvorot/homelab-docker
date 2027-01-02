@@ -62,6 +62,57 @@ ten-minute timeout. Check the failing service's health and logs before restartin
    then stop and remove only that container after preserving any needed data.
    Keep its volumes through the rollback window.
 
+## Reload versioned configuration
+
+Keep source-controlled configuration in repository-relative read-only bind
+mounts (or Compose file-backed configs) and persistent application data in
+named volumes or absolute host paths. By default, doco-cd recreates only the
+services using a changed config, secret or bind mount; unchanged services keep
+their existing revision. Do not enable stack-wide `force_recreate` for this.
+
+Caddy is an exception because it can reload configuration without stopping
+the proxy. The pinned doco-cd version supports
+[ignored recreation and signals](https://github.com/kimdre/doco-cd/blob/v0.146.0/wiki/docs/Deploy-Settings.md#prevent-recreation-on-config-secret-or-bind-mount-changes):
+`cd.doco.deployment.recreate.ignore` matches only the container target
+`/etc/caddy/Caddyfile`. doco-cd keeps a
+[live copy](https://github.com/kimdre/doco-cd/blob/v0.146.0/wiki/docs/Reference/Artifact-Storage.md#live-files)
+of that file, updates it in place and sends `SIGUSR1` to Caddy when its
+content changes. Caddy 2.11+ supports this signal when started with a config
+file; keep Git as the sole configuration source, since out-of-band admin API
+changes can disable signal-driven reloads.
+See [Caddy run and reload](https://caddyserver.com/docs/command-line#caddy-run).
+
+- A Caddyfile-only commit should reload the existing container, preserving
+  connections as supported by Caddy. Adding/removing the live mount or
+  changing the service/image still recreates Caddy normally. Expect a brief
+  proxy interruption on the first rollout of this setup.
+- For other application configs (e.g. SearXNG settings or Hermes managed
+  files), keep normal doco-cd recreation unless the service demonstrably
+  supports safe in-place reload. If it does, opt in for the precise container
+  path and the documented signal, and test reload before adding the labels.
+  Do not ignore environment/content-backed secrets or configs: their values
+  only update when the container is recreated.
+- Database initialization scripts only run when the entrypoint initializes
+  a new data directory; recreating the service is not a substitute for a
+  database migration.
+
+For Caddyfile changes, use `caddy validate --config proxy/Caddyfile --adapter caddyfile`
+with the deployed Caddy version if you want to check the proposal locally.
+After merging, check the production deployment and run:
+
+```bash
+docker inspect --format '{{.Id}} {{.State.Health.Status}}' caddy
+docker logs --since=10m caddy
+```
+
+Confirm the expected routes through Cloudflare, including Dawarich login and
+redirects. On a subsequent Caddyfile-only change, confirm that the container
+ID is unchanged, the reload succeeded in the Caddy logs, and the new route
+behavior is visible. A successful controller signal alone does not prove that
+Caddy accepted the file. If the reload fails, Caddy keeps the previous active
+configuration; revert via Git and check the next deployment, or explicitly
+recreate only Caddy from the reviewed configuration if needed.
+
 ## Rotate credentials
 
 For an application token, issue a new value, update Bitwarden and check the
